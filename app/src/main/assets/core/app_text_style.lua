@@ -20,19 +20,11 @@ _G.Screen = setmetatable({}, {
 })
 
 -- 字体
-if Extensions.Config.getBool(Constants.SharedDataKeys.USE_SYSTEM_FONT) then
-  _G.Fonts = {
-    regular = Typeface.create("sans-serif", Typeface.NORMAL),
-    medium = Typeface.create("sans-serif-medium", Typeface.NORMAL),
-    bold = Typeface.create("sans-serif", Typeface.BOLD),
-  }
- else
-  _G.Fonts = {
-    regular = Helpers.Static.font("product"),
-    medium = Helpers.Static.font("product-Medium"),
-    bold = Helpers.Static.font("product-Bold"),
-  }
-end
+_G.Fonts = {
+  regular = Typeface.create("sans-serif", Typeface.NORMAL),
+  medium = Typeface.create("sans-serif-medium", Typeface.NORMAL),
+  bold = Typeface.create("sans-serif", Typeface.BOLD),
+}
 
 local colors = AppTheme.colors
 -- 参考 https://github.com/material-components/material-components-android/blob/master/docs/theming/Typography.md
@@ -168,6 +160,8 @@ local cardPadding = Extensions.Config.getNumber(LayoutKeys.CARD_PADDING)
 _G.AppCardStyle = {
   -- 基础卡片样式
   basic = {
+    background = colors.surfaceContainerLow,
+    radius = dp2px(20),
     marginLeft = dp2px(pageMargin),
     marginRight = dp2px(pageMargin),
     marginTop = dp2px(cardGap),
@@ -180,6 +174,8 @@ _G.AppCardStyle = {
   },
   -- 子卡片样式（嵌套卡片）：间距不随卡片间距归零，嵌套层始终留出分隔
   child = {
+    background = colors.surfaceContainerHigh,
+    radius = dp2px(12),
     marginLeft = dp2px(8),
     marginRight = dp2px(8),
     marginTop = dp2px(math.max(4, cardGap)),
@@ -187,6 +183,8 @@ _G.AppCardStyle = {
   },
   -- 设置/关于项目卡片样式：内边距固定，列表行保持紧凑
   setting = {
+    background = colors.surfaceContainer,
+    radius = 0,
     marginLeft = dp2px(pageMargin),
     marginRight = dp2px(pageMargin),
     marginTop = dp2px(4),

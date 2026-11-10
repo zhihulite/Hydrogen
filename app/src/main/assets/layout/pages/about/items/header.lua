@@ -1,5 +1,5 @@
 -- layout/pages/about/items/header.lua
--- 关于页面头部（应用图标、名称与标语）
+-- 关于页面头部（应用图标、名称与更新检查）
 
 import "androidx.appcompat.widget.LinearLayoutCompat"
 import "com.google.android.material.imageview.ShapeableImageView"
@@ -12,15 +12,22 @@ return {
   layout_height = "wrap",
   gravity = "center",
   orientation = "vertical",
-  padding = "32dp",
+  padding = "24dp",
   {
     ShapeableImageView,
     id = "icon",
-    layout_width = "80dp",
-    layout_height = "80dp",
+    layout_width = "88dp",
+    layout_height = "88dp",
     imageDrawable = activity.packageManager.getApplicationIcon(activity.packageName),
     layout_marginBottom = AppSpacing.xl,
   },
-  L.text("name", AppTextStyle.titleSmall, AppInfo.name),
-  L.text("message", AppTextStyle.bodySmall, "让每次点击都有意义", { layout_marginTop = AppSpacing.md })
+  L.text("name", AppTextStyle.headlineMedium, AppInfo.name, { typeface = Fonts.bold }),
+  {
+    Helpers.MaterialWidgets.Button_Text,
+    id = "version",
+    layout_width = "wrap",
+    layout_height = "wrap",
+    minHeight = "48dp",
+    text = string.format("%s · 检查更新", AppInfo.versionName),
+  },
 }

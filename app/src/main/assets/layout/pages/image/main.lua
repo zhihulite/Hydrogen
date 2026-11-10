@@ -7,17 +7,19 @@ import "androidx.coordinatorlayout.widget.CoordinatorLayout"
 import "androidx.viewpager2.widget.ViewPager2"
 import "androidx.appcompat.widget.LinearLayoutCompat"
 
-local L = Helpers.Layout
+local Color = luajava.bindClass("android.graphics.Color")
+local BLACK = Color.parseColor("#000000")
+local SCRIM = Color.parseColor("#80000000")
+local WHITE = Color.parseColor("#FFFFFFFF")
 
--- 沉浸在黑色背景上，文字色不取主题值
-local WHITE = 0xFFFFFFFF
-local WHITE_80 = 0xCCFFFFFF
+local L = Helpers.Layout
 
 return {
   CoordinatorLayout,
   layout_width = "fill",
   layout_height = "fill",
-  backgroundColor = "#FF000000",
+  -- 图片查看器固定黑底，不随日/夜主题反转
+  backgroundColor = BLACK,
   id = "main_container",
   layoutTransition = LayoutTransition(),
   {
@@ -26,28 +28,42 @@ return {
     layout_width = "fill",
     layout_height = "fill",
   },
-  -- 页码指示器
+  {
+    Helpers.MaterialWidgets.IconButton_Tonal,
+    id = "close_btn",
+    layout_width = "48dp",
+    layout_height = "48dp",
+    layout_gravity = "top|start",
+    layout_marginStart = "16dp",
+    layout_marginTop = "16dp",
+    icon = Helpers.Static.materialDrawable("twotone_close", 24, true),
+    contentDescription = "关闭图片",
+  },
   {
     LinearLayoutCompat,
     id = "bottom_bar",
     orientation = "horizontal",
+    gravity = "center",
     layout_width = "wrap_content",
-    layout_height = "wrap_content",
-    layout_gravity = "bottom|start",
-    layout_marginLeft = "32dp",
-    layout_marginBottom = "32dp",
-    L.text("now_count", AppTextStyle.headlineSmall, "0", { textColor = WHITE }),
-    L.text(nil, AppTextStyle.titleSmall, "/", { textColor = WHITE_80 }),
-    L.text("all_count", AppTextStyle.titleSmall, "0", { textColor = WHITE_80 }),
+    layout_height = "48dp",
+    layout_gravity = "bottom|center_horizontal",
+    layout_marginBottom = "16dp",
+    backgroundColor = SCRIM,
+    paddingStart = "12dp",
+    paddingEnd = "12dp",
+    L.text("now_count", AppTextStyle.titleMedium, nil, { textColor = WHITE }),
+    L.text(nil, AppTextStyle.bodyLarge, "  /  ", { textColor = WHITE }),
+    L.text("all_count", AppTextStyle.bodyLarge, nil, { textColor = WHITE }),
   },
   {
-    Helpers.MaterialWidgets.IconButton_Filled,
+    Helpers.MaterialWidgets.IconButton_Tonal,
     id = "download_btn",
     layout_width = "48dp",
     layout_height = "48dp",
     layout_gravity = "bottom|end",
-    layout_marginRight = "20dp",
-    layout_marginBottom = "32dp",
+    layout_marginEnd = "16dp",
+    layout_marginBottom = "16dp",
     icon = Helpers.Static.materialDrawable("twotone_download", 24, true),
+    contentDescription = "下载图片，长按分享",
   },
 }

@@ -55,7 +55,7 @@ function QuestionFragment:initViews()
 
   -- 设置 toolbar，并捕获关注菜单项
   local menuIdMap = Helpers.UI.setupToolbar(views.toolbar, {
-    title = self.questionTitle,
+    title = "问题",
     menu = {
       { id = "share", title = "分享", click = function() self:shareQuestion() end },
       { id = "copy", title = "复制链接", click = function() self:copyQuestionLink() end },
@@ -84,15 +84,31 @@ function QuestionFragment:initAnswerList()
 
   self:createQuestionHeader()
   self.model:setupSingle(views.recycler_view, views.swipe_refresh)
-  self.model:ensureLoaded()
   self.helper = RecyclerViewHelper.new(views.recycler_view.adapter)
   self.helper:addHeader(self.headerView)
   self.helper:setup(views.recycler_view)
+  self.model:ensureLoaded()
 end
 
 function QuestionFragment:createQuestionHeader()
   self.headerViews = {}
   self.headerView = loadlayout(Layouts.pages.question.header, self.headerViews)
+  self.headerViews.question_title.text = self.questionTitle or ""
+  self.headerViews.follow_btn.onClick = function()
+    if self.questionData then self:toggleFollow() else self:requestDetail() end
+  end
+  self.headerViews.sort_btn.onClick = function()
+    Helpers.MaterialDialog.show({
+      title = "回答排序",
+      choice = { "默认排序", "时间排序" },
+      choiceSelected = self.model.sortBy == "updated" and 1 or 0,
+      noButtons = true,
+      onChoice = self:runIfAlive(function(index, dialog)
+        self:changeSortOrder(index == 2 and "updated" or "default")
+        dialog.dismiss()
+      end),
+    })
+  end
   self.headerViews.excerpt.onClick = function() self:showExcerptDetail() end
 end
 
@@ -129,7 +145,7 @@ function QuestionFragment:createTopicChip(topic)
 
   chip.onClick = function()
     local topicId = topic.id or topic.topicId
-    if topicId then Router.go("topic", { id = topicId }) end
+    if topicId then Router.go(Routes.topic, { id = topicId }) end
   end
 
   return chip
@@ -145,7 +161,7 @@ function QuestionFragment:showExcerptDetail()
 
   local detail = self.questionData.detail
   local excerpt = self.questionData.excerpt
-  local content = detail or excerpt or "暂无详情"
+  local content = detail and detail ~= "" and detail or excerpt or "暂无详情"
 
   local views = {}
   local scrollView = loadlayout(Layouts.pages.question.excerpt_dialog, views)
@@ -153,13 +169,13 @@ function QuestionFragment:showExcerptDetail()
   local webHelper = WebViewHelper.new(views.webview)
   self.excerptWebHelper = webHelper
   webHelper:initSettings():initNoImageMode():setWebViewClient({
-    shouldOverrideUrlLoading = function(view, url)
+    shouldOverrideUrlLoading = self:runIfAlive(function(view, url)
       Helpers.ZhihuParser.goUrl(url)
       return true
-    end,
-    onPageFinished = function(view, url)
+    end),
+    onPageFinished = self:runIfAlive(function(view, url)
       webHelper:evaluateJavascript("document.querySelectorAll('img').forEach(i=>{i.style.maxWidth='100%';i.style.height='auto'})")
-    end,
+    end),
   }):setWebChromeClient()
   :setSettings({
     debug = false, -- 关闭 eruda 调试工具
@@ -197,10 +213,10 @@ function QuestionFragment:updateQuestionCard(data)
 
     local authorId = data.author.id
     self.headerViews.author_avatar.onClick = function()
-      Router.go("people", { id = authorId })
+      Router.go(Routes.people, { id = authorId })
     end
     self.headerViews.author_name.onClick = function()
-      Router.go("people", { id = authorId })
+      Router.go(Routes.people, { id = authorId })
     end
    else
     self.headerViews.author_name.visibility = View.GONE
@@ -208,17 +224,17 @@ function QuestionFragment:updateQuestionCard(data)
   end
 
   self.headerViews.question_title.text = data.title or ""
-  self.headerViews.answer_count.text = string.format("%d个回答", data.answerCount or 0)
-  self.headerViews.follower_count.text = string.format("%d人关注", data.followerCount or 0)
+  self.headerViews.answer_count.text = string.format("%d 个回答", data.answerCount or 0)
 
   self:updateTopics(data.topics)
 
   if data.excerpt and data.excerpt ~= "" then
-    self.headerViews.excerpt.text = "问题描述：" .. data.excerpt
+    self.headerViews.excerpt.text = htmlToText(data.excerpt)
     self.headerViews.excerpt.visibility = View.VISIBLE
   end
 
-  self.views.toolbar.title = data.title or self.questionTitle or "问题详情"
+  local raw = self.model:getData()
+  self.readCount = raw and (raw.read_count or raw.visit_count)
 
   -- 更新关注菜单项文本
   self:updateFollowMenuItem()
@@ -226,48 +242,58 @@ end
 
 -- 更新关注菜单项文本
 function QuestionFragment:updateFollowMenuItem()
-  if not self.followMenuItem or not self.questionData then return end
+  if not self.questionData then return end
   local newTitle = self.questionData.isFollowing and "取消关注" or "关注问题"
-  self.followMenuItem.title = newTitle
+  if self.followMenuItem then self.followMenuItem.title = newTitle end
+  local views = self.headerViews
+  views.follow_btn.enabled = true
+  views.follow_btn.text = newTitle
+  views.follow_btn.icon = not self.questionData.isFollowing and Helpers.Static.materialDrawable("twotone_add", 20, true) or nil
+  views.follower_count.text = Helpers.UI.formatNumber(self.questionData.followerCount) .. " 人关注" ..
+  (self.readCount and "  ·  " .. Helpers.UI.formatNumber(self.readCount) .. " 次浏览" or "")
 end
 
 function QuestionFragment:loadQuestionDetail()
-  self.model:addListener("detailChanged", function(data)
+  self.model:addListener("detailChanged", self:runIfAlive(function(data)
     self:updateQuestionCard(data)
-  end)
+  end))
 
   -- 关注/取关只影响关注数与菜单文案，单独监听避免整卡重绘
   self.model:addListener("followChanged", self:runIfAlive(function(data)
     if not self.headerViews then return end
     self.questionData = data
-    self.headerViews.follower_count.text = string.format("%d人关注", data.followerCount or 0)
     self:updateFollowMenuItem()
   end))
 
-  self.model:loadDetail(function(success, data)
-    if not success then tip("加载失败") end
-  end)
+  self:requestDetail()
+end
+
+function QuestionFragment:requestDetail()
+  local button = self.headerViews.follow_btn
+  button.enabled = false
+  self.model:loadDetail(self:runIfAlive(function(success)
+    if success then return end
+    button.text = "加载失败，点击重试"
+    button.enabled = true
+  end))
 end
 
 function QuestionFragment:toggleFollow()
   if not Extensions.Account.isLoggedIn() then
     tip("请登录后使用")
-    Router.go("login")
+    Router.go(Routes.login)
     return
   end
 
-  self.model:follow(function(success)
+  if not self.questionData then return end
+  self.model:follow(self:runIfAlive(function(success)
     if not success then
       tip("操作失败")
       return
     end
 
-    -- 详情未加载时 model 走的是关注分支，此时没有 detailData 可比对
-    local detail = self.model:getDetail()
-    self.questionData = detail or self.questionData
-    tip((detail == nil or detail.isFollowing) and "已关注" or "已取消关注")
-    self:updateFollowMenuItem()
-  end)
+    tip(self.questionData.isFollowing and "已关注" or "已取消关注")
+  end))
 end
 
 function QuestionFragment:changeSortOrder(sortBy)
@@ -291,11 +317,11 @@ function QuestionFragment:showQuestionLog()
   end
 
   local logUrl = "https://www.zhihu.com/question/" .. self.questionId .. "/log"
-  Router.go("browser", { url = logUrl })
+  Router.go(Routes.browser, { url = logUrl })
 end
 
 function QuestionFragment:reportQuestion()
-  Router.go("report", { id = self.questionId, type="question" })
+  Router.go(Routes.report, { id = self.questionId, type="question" })
 end
 
 return QuestionFragment

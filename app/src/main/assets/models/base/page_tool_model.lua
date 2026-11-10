@@ -105,6 +105,8 @@ function PageToolModel:setupSingle(recyclerView, swipeRefresh)
     contentView = recyclerView,
     swipeRefresh = swipeRefresh,
     needLogin = self.needLogin,
+    emptyTitle = self.emptyTitle,
+    emptySubtitle = self.emptySubtitle,
     allowLoadPrev = self.allowLoadPrev,
     baseUrlGetter = function() return self:getInitialUrl() end,
     headersGetter = function(key) return self:getRequestHeaders(key) end,
@@ -123,6 +125,7 @@ function PageToolModel:setupSingle(recyclerView, swipeRefresh)
     end,
   })
   self.pageTool:initPage()
+  self:_bindStore()
   return self.pageTool
 end
 
@@ -156,6 +159,8 @@ function PageToolModel:setupTabs(viewPager, tabLayout, defaultTab)
     prePageCreator = self.prePageCreator,
     tabClickThrottle = self.tabClickThrottle,
     needLogin = self.needLogin,
+    emptyTitle = self.emptyTitle,
+    emptySubtitle = self.emptySubtitle,
     baseUrlsGetter = function() return self:getInitialUrls() end,
     headersGetter = function(key) return self:getRequestHeaders(key) end,
     urlProcessor = self.urlProcessor,
@@ -174,8 +179,15 @@ function PageToolModel:setupTabs(viewPager, tabLayout, defaultTab)
   self.pageTool:setOnTabListener(function(tool, key)
     self:onTabSelected(key)
   end)
+  self:_bindStore()
 
   return self.pageTool
+end
+
+--- 把 PageTool 的共享表与状态接入 Store
+function PageToolModel:_bindStore()
+  local items = self:getItems()
+  self.store:set({ items = items, loading = false, error = nil })
 end
 
 -- 公共方法（单页模式请勿传入key）---------------------------------------------
@@ -200,7 +212,9 @@ end
 --- @return table
 function PageToolModel:getItems(key)
   if not self:isAlive() then return {} end
-  return self.pageTool and self.pageTool:getDataList(key) or {}
+  key = key or self:getCurrentKey()
+  if not key or self:isPrePageByKey(key) then return {} end
+  return self.pageTool:getDataList(key)
 end
 
 --- 判断当前页面是否为前置页面
@@ -233,7 +247,7 @@ end
 --- @param key string|nil
 function PageToolModel:clear(key)
   if not self:isAlive() then return end
-  if self.pageTool then self.pageTool:clearPage(key) end
+  if self.pageTool then self.pageTool:clearPage(key or self:getCurrentKey()) end
 end
 
 --- 获取当前页面标识（仅多页模式有效）
@@ -285,11 +299,11 @@ end
 
 --- 销毁实例
 function PageToolModel:destroy()
-  self.isDestroyed = true
   if self.pageTool then
     self.pageTool:destroy()
     self.pageTool = nil
   end
+  PageToolModel.super.destroy(self)
 end
 
 return PageToolModel

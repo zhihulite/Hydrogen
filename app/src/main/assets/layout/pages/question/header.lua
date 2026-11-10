@@ -1,79 +1,93 @@
 -- layout/pages/question/header.lua
--- 问题详情页头部布局
+-- 话题、问题正文和回答列表标题
 
 import "android.widget.HorizontalScrollView"
 import "androidx.appcompat.widget.LinearLayoutCompat"
-import "com.google.android.material.card.MaterialCardView"
 import "com.google.android.material.imageview.ShapeableImageView"
 import "android.view.View"
 
 local L = Helpers.Layout
-
-local colors = AppTheme.colors
-
-local circleShapeModel = L.circleShape()
 return {
   LinearLayoutCompat,
+  id = "question_header",
   orientation = "vertical",
   layout_width = "fill",
   layout_height = "wrap_content",
+  paddingStart = "16dp",
+  paddingEnd = "16dp",
   {
-    MaterialCardView,
-    id = "question_header",
+    HorizontalScrollView,
+    id = "topics_scroll",
     layout_width = "fill",
     layout_height = "wrap_content",
-    layout_margin = AppSpacing.lg,
-    layout_marginBottom = AppSpacing.md,
-    cardBackgroundColor = colors.surface,
-    strokeColor = colors.outline,
+    visibility = View.GONE,
     {
       LinearLayoutCompat,
-      orientation = "vertical",
-      layout_width = "fill",
+      id = "topics_container",
+      orientation = "horizontal",
+      layout_width = "wrap_content",
       layout_height = "wrap_content",
-      padding = AppSpacing.content,
-      {
-        LinearLayoutCompat,
-        orientation = "horizontal",
-        layout_width = "fill",
-        layout_height = "wrap_content",
-        gravity = "center_vertical",
-        layout_marginBottom = AppSpacing.md,
-        {
-          ShapeableImageView,
-          id = "author_avatar",
-          layout_width = "32dp",
-          layout_height = "32dp",
-          shapeAppearanceModel = circleShapeModel,
-          visibility = View.GONE,
-        },
-        L.text("author_name", AppTextStyle.bodySmall, nil, { layout_width = 0, layout_weight = 1, layout_marginLeft = AppSpacing.md, visibility = View.GONE }),
-      },
-      L.text("question_title", AppTextStyle.titleLarge, nil, { layout_width = "fill", layout_height = "wrap_content", layout_marginBottom = AppSpacing.md }),
-      {
-        LinearLayoutCompat,
-        orientation = "horizontal",
-        layout_width = "fill",
-        layout_height = "wrap_content",
-        layout_marginTop = AppSpacing.md,
-        L.text("answer_count", AppTextStyle.bodySmall, nil),
-        L.text("follower_count", AppTextStyle.bodySmall, nil, { layout_marginLeft = AppSpacing.xl }),
-      },
-      {
-        HorizontalScrollView,
-        id = "topics_scroll",
-        layout_width = "fill",
-        layout_height = "wrap_content",
-        layout_marginTop = AppSpacing.lg,
-        {
-          LinearLayoutCompat,
-          id = "topics_container",
-          orientation = "horizontal",
-          layout_width = "wrap_content",
-          layout_height = "wrap_content",
-        }
-      },
-      L.text("excerpt", AppTextStyle.bodyMedium, nil, { layout_width = "fill", layout_height = "wrap_content", layout_marginTop = AppSpacing.md, textColor = colors.primary, maxLines = 3, ellipsize = "end", visibility = View.GONE })
-    }
-  }
+    },
+  },
+  L.text("question_title", AppTextStyle.titleLarge, nil, {
+    layout_width = "fill",
+    typeface = Fonts.bold,
+    layout_margin = AppSpacing.md,
+  }),
+  L.text("excerpt", AppTextStyle.bodyLarge, nil, {
+    layout_width = "fill",
+    textSize = 17,
+    maxLines = 4,
+    ellipsize = "end",
+    layout_margin = AppSpacing.md,
+    visibility = View.GONE,
+  }),
+  {
+    LinearLayoutCompat,
+    layout_width = "fill",
+    layout_height = "wrap_content",
+    gravity = "center_vertical",
+    layout_margin = AppSpacing.md,
+    {
+      ShapeableImageView,
+      id = "author_avatar",
+      layout_width = "32dp",
+      layout_height = "32dp",
+      shapeAppearanceModel = L.circleShape(),
+      visibility = View.GONE,
+    },
+    L.text("author_name", AppTextStyle.bodyMedium, nil, {
+      layout_width = 0, layout_weight = 1, layout_marginStart = AppSpacing.md,
+      maxLines = 1, ellipsize = "end", visibility = View.GONE,
+    }),
+    L.text("follower_count", AppTextStyle.bodyMedium, nil),
+  },
+  {
+    Helpers.MaterialWidgets.Button_Filled,
+    id = "follow_btn",
+    layout_width = "fill",
+    layout_height = "wrap_content",
+    minHeight = "52dp",
+    layout_marginTop = AppSpacing.md,
+    text = "关注问题",
+    enabled = false,
+  },
+  {
+    LinearLayoutCompat,
+    layout_width = "fill",
+    layout_height = "wrap_content",
+    gravity = "center_vertical",
+    layout_marginTop = "16dp",
+    L.text("answer_count", AppTextStyle.titleMedium, "回答", {
+      layout_width = 0, layout_weight = 1, layout_marginStart = AppSpacing.sm, typeface = Fonts.bold,
+    }),
+    {
+      Helpers.MaterialWidgets.IconButton,
+      id = "sort_btn",
+      layout_width = "48dp",
+      layout_height = "48dp",
+      icon = Helpers.Static.materialDrawable("twotone_sort", 24, true),
+      contentDescription = "回答排序",
+    },
+  },
 }

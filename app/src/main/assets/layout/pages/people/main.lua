@@ -1,6 +1,7 @@
 -- layout/pages/people/main.lua
--- 用户主页布局
+-- 居中资料卡随页面折叠，标签栏吸顶
 
+import "com.google.android.material.button.MaterialButton"
 import "androidx.appcompat.widget.LinearLayoutCompat"
 import "com.google.android.material.imageview.ShapeableImageView"
 import "androidx.viewpager.widget.ViewPager"
@@ -8,123 +9,137 @@ import "com.google.android.material.tabs.TabLayout"
 import "com.google.android.material.appbar.AppBarLayout"
 import "com.google.android.material.appbar.MaterialToolbar"
 import "com.google.android.material.card.MaterialCardView"
-import "com.google.android.material.button.MaterialButton"
 import "android.view.View"
 import "androidx.coordinatorlayout.widget.CoordinatorLayout"
 
 local L = Helpers.Layout
-
+local widgets = Helpers.MaterialWidgets
 local colors = AppTheme.colors
+local style = AppCardStyle.basic
 
-local circleShapeModel = L.circleShape()
+local function statistic(key, label)
+  return {
+    MaterialCardView,
+    id = key .. "_card",
+    layout_width = 0,
+    layout_weight = 1,
+    layout_height = "wrap",
+    cardBackgroundColor = colors.surfaceContainerLow,
+    radius = "16dp",
+    strokeWidth = 0,
+    cardElevation = 0,
+    {
+      LinearLayoutCompat,
+      layout_width = "fill",
+      layout_height = "wrap",
+      minHeight = "52dp",
+      orientation = "vertical",
+      gravity = "center",
+      L.text(key .. "_count", AppTextStyle.titleMedium, "—", {
+        textSize = 18,
+        typeface = Fonts.bold,
+        gravity = "center",
+        maxLines = 1,
+        ellipsize = "end",
+      }),
+      L.text(nil, AppTextStyle.bodySmall, label, { textSize = 13, layout_marginTop = AppSpacing.xs }),
+    },
+  }
+end
+
+local function action(widget, id, text, icon, gap)
+  return {
+    widget,
+    id = id,
+    layout_width = 0,
+    layout_weight = 1,
+    layout_height = "wrap",
+    layout_marginStart = gap or 0,
+    minHeight = "56dp",
+    paddingStart = AppSpacing.md,
+    paddingEnd = AppSpacing.md,
+    iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START,
+    icon = Helpers.Static.materialDrawable(icon, 20, true),
+    text = text,
+    maxLines = 1,
+    textSize = AppTextStyle.labelLarge.size,
+    typeface = AppTextStyle.labelLarge.font,
+  }
+end
+
 local userInfoCard = {
   MaterialCardView,
   id = "user_card",
   layout_width = "fill",
-  layout_height = "wrap_content",
-  layout_margin = AppSpacing.xl,
-  cardBackgroundColor = colors.surface,
-  strokeColor = colors.outline,
+  layout_height = "wrap",
+  layout_marginStart = style.marginLeft,
+  layout_marginEnd = style.marginRight,
+  layout_marginTop = style.marginTop,
+  layout_marginBottom = AppSpacing.md,
   layout_scrollFlags = 1,
+  cardBackgroundColor = colors.surfaceContainerLow,
+  radius = "32dp",
+  strokeWidth = 0,
+  cardElevation = 0,
   {
     LinearLayoutCompat,
     orientation = "vertical",
     layout_width = "fill",
-    layout_height = "wrap_content",
-    padding = AppSpacing.content,
+    layout_height = "wrap",
+    gravity = "center_horizontal",
+    padding = "20dp",
     {
       ShapeableImageView,
       id = "avatar",
-      layout_width = "64dp",
-      layout_height = "64dp",
-      layout_gravity = "center",
-      shapeAppearanceModel = circleShapeModel,
+      layout_width = "88dp",
+      layout_height = "88dp",
+      shapeAppearanceModel = L.circleShape(),
+      backgroundColor = colors.surfaceContainerHighest,
+      importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO,
     },
-    L.text("user_name", AppTextStyle.headlineSmall, "加载中", { layout_width = "wrap", layout_height = "wrap", layout_gravity = "center", layout_marginTop = "10dp" }),
-    L.text("user_signature", AppTextStyle.bodyMedium, "", { layout_width = "wrap", layout_height = "wrap", layout_gravity = "center", layout_marginTop = "5dp" }),
+    L.text("user_name", AppTextStyle.headlineSmall, "加载中", {
+      layout_width = "fill",
+      layout_marginTop = AppSpacing.lg,
+      gravity = "center",
+      typeface = Fonts.bold,
+    }),
+    L.text("user_signature", AppTextStyle.bodyMedium, nil, {
+      layout_width = "fill",
+      layout_marginTop = AppSpacing.sm,
+      gravity = "center",
+      textSize = 15,
+    }),
+    {
+      widgets.Button_Tonal_Medium_Round,
+      id = "profile_retry",
+      text = "重新加载资料",
+      visibility = View.GONE,
+      minHeight = "48dp",
+      layout_marginTop = AppSpacing.md,
+    },
     {
       LinearLayoutCompat,
+      id = "profile_stats",
       layout_width = "fill",
-      layout_height = "wrap_content",
-      layout_marginTop = AppSpacing.md,
+      layout_height = "wrap",
+      layout_marginTop = AppSpacing.xl,
+      orientation = "horizontal",
       gravity = "center",
-      {
-        MaterialCardView,
-        id = "voteup_card",
-        layout_width = "wrap_content",
-        layout_height = "wrap_content",
-        cardBackgroundColor = colors.surfaceVariant,
-        radius = "8dp",
-        strokeWidth = 0,
-        elevation = 0,
-        L.text("voteup_count", AppTextStyle.bodySmall, "0 获赞", { layout_width = "wrap", layout_height = "wrap", padding = "8dp" }),
-      },
-      {
-        View,
-        layout_width = "8dp",
-        layout_height = "1dp",
-      },
-      {
-        MaterialCardView,
-        id = "fans_card",
-        layout_width = "wrap_content",
-        layout_height = "wrap_content",
-        cardBackgroundColor = colors.surfaceVariant,
-        radius = "8dp",
-        strokeWidth = 0,
-        elevation = 0,
-        L.text("fans_count", AppTextStyle.bodySmall, "0 粉丝", { layout_width = "wrap", layout_height = "wrap", padding = "8dp" }),
-      },
-      {
-        View,
-        layout_width = "8dp",
-        layout_height = "1dp",
-      },
-      {
-        MaterialCardView,
-        id = "follow_card",
-        layout_width = "wrap_content",
-        layout_height = "wrap_content",
-        cardBackgroundColor = colors.surfaceVariant,
-        radius = "8dp",
-        strokeWidth = 0,
-        elevation = 0,
-        L.text("follow_count", AppTextStyle.bodySmall, "0 关注", { layout_width = "wrap", layout_height = "wrap", padding = "8dp" }),
-      },
+      statistic("voteup", "获赞"),
+      statistic("fans", "粉丝"),
+      statistic("follow", "关注"),
     },
     {
       LinearLayoutCompat,
       id = "action_buttons",
       layout_width = "fill",
-      layout_height = "wrap_content",
-      layout_marginTop = "10dp",
+      layout_height = "wrap",
+      layout_marginTop = AppSpacing.xl,
+      orientation = "horizontal",
       gravity = "center",
-      visibility = "gone",
-      {
-        MaterialButton,
-        id = "follow_btn",
-        layout_width = "wrap_content",
-        layout_height = "36dp",
-        text = "关注",
-        cornerRadius = "18dp",
-        textSize = AppTextStyle.labelSmall.size,
-        typeface = AppTextStyle.labelSmall.font,
-        paddingLeft = "16dp",
-        paddingRight = "16dp",
-      },
-      {
-        MaterialButton,
-        id = "message_btn",
-        layout_width = "wrap_content",
-        layout_height = "36dp",
-        layout_marginLeft = "10dp",
-        text = "私信",
-        cornerRadius = "18dp",
-        textSize = AppTextStyle.labelSmall.size,
-        typeface = AppTextStyle.labelSmall.font,
-        paddingLeft = "16dp",
-        paddingRight = "16dp",
-      },
+      visibility = View.GONE,
+      action(widgets.Button_Filled_Medium_Round, "follow_btn", "关注", "twotone_add"),
+      action(widgets.Button_Tonal_Medium_Round, "message_btn", "私信", "twotone_message", AppSpacing.md),
     },
   },
 }
@@ -139,13 +154,16 @@ return {
     AppBarLayout,
     id = "appbar",
     layout_width = "fill",
-    layout_height = "wrap_content",
+    layout_height = "wrap",
+    backgroundColor = colors.surface,
     {
       MaterialToolbar,
       id = "toolbar",
       layout_width = "fill",
       layout_height = "wrap",
-      layout_scrollFlags="scroll",
+      minHeight = "64dp",
+      layout_scrollFlags = "scroll",
+      navigationContentDescription = "返回",
     },
     userInfoCard,
     {

@@ -2,26 +2,27 @@
 -- 回答页面 Fragment
 
 import "androidx.viewpager2.widget.ViewPager2"
-import "android.content.Intent"
-import "com.google.android.material.dialog.MaterialAlertDialogBuilder"
 import "android.view.View"
-import "android.view.GestureDetector"
-import "androidx.core.view.GestureDetectorCompat"
 import "androidx.recyclerview.widget.RecyclerView"
 
-local LuaPager2Adapter = luajava.bindClass("org.luajvm.android.widget.LuaPager2Adapter")
+local LuaPager2Adapter = luajava.bindClass("io.github.zhihulite.hydrogen.lua.widget.LuaPager2Adapter")
 
 local BaseFragment = require("pages.base.base_fragment")
 local AnswerModel = require("models.content.answer_model")
 local WebViewHelper = require("components.views.web_view_helper")
+local AnswerPageStore = require("models.content.answer_page_store")
 
 local AnswerFragment = Extensions.Class(BaseFragment, {"answer"})
+AnswerFragment:mixin(
+  require("pages.fragment.answer.answer_actions"),
+  require("pages.fragment.answer.answer_webview_actions"),
+  (require("pages.fragment.answer.answer_ui_actions"))
+)
 
 function AnswerFragment:ctor()
   self.model = nil
   self.pagerAdapter = nil
-  self.pageData = {}
-  self.pageOrder = {}
+  self.pageStore = AnswerPageStore()
   self.currentAnswerId = nil
   self.currentPageIds = nil
   self.currentHelper = nil
@@ -41,157 +42,6 @@ function AnswerFragment:initLayout()
   self.root_view = loadlayout(Layouts.pages.answer.main, self.views)
 end
 
-function AnswerFragment:setupToolbar()
-  local toolbar = self.views.toolbar
-
-  Helpers.UI.setupToolbar(toolbar, {
-    title = self.title,
-    menu = {
-      { id = "refresh", title = "刷新", click = function()
-          if self.currentHelper then
-            self.currentHelper:reload()
-          end
-      end },
-      { id = "find", title = "查找", click = function()
-          local helper = self:getCurrentHelper()
-          if not helper then return end
-          helper:showSearchDialog()
-      end },
-      { id = "share", title = "分享", click = function()
-          Helpers.UI.shareText("https://www.zhihu.com/answer/" .. (self.currentAnswerId or self.answerId))
-      end },
-      { id = "report", title = "举报", click = function()
-          Router.go("report", { id = (self.currentAnswerId or self.answerId), type="answer" })
-      end },
-      { id = "saveAsPic", title = "以图片形式保存", click = function()
-          local helper = self:getCurrentHelper()
-          if not helper then return end
-          helper:evaluateJavascript("captureScreen()", nil)
-          tip("正在截图...")
-      end },
-      { id = "copyMd", title = "复制Markdown", click = function()
-          local helper = self:getCurrentHelper()
-          if not helper then return end
-          helper:evaluateJavascript("MarkdownCopy.copy()", nil)
-          tip("正在复制...")
-      end },
-      { id = "saveLocal", title = "保存到本地", click = function() self:saveToLocal() end },
-    }
-  })
-
-  -- 使用 GestureDetectorCompat 检测双击返回顶部
-  local detector = GestureDetectorCompat(activity, luajava.createProxy(GestureDetector.OnGestureListener,{
-    onDown = function(e) return true end
-  }))
-
-  detector.onDoubleTap = function(e)
-    if self.currentPageIds and self.currentPageIds.webview then
-      local js = "var scroller = document.scrollingElement || document.documentElement || document.body; scroller.scrollTop = 0;"
-      self.currentPageIds.webview.evaluateJavascript(js, nil)
-      self.views.appbar.setExpanded(true, true)
-    end
-    return true
-  end
-
-  toolbar.onTouch = function(v, event)
-    return detector.onTouchEvent(event)
-  end
-
-  local collapsingToolbar = self.views.collapsing_toolbar
-  collapsingToolbar.onClick = function()
-    if self.questionId then
-      Router.go("question", { id = self.questionId })
-    end
-  end
-end
-
-function AnswerFragment:onBridgeMessage(action, data)
-  -- 桥回调在 WebView 的 JavaBridge 线程，须切主线程写 ViewPager2
-  if action == "disableParentScroll" then
-    activity.runOnUiThread(self:runIfAlive(function()
-      self.views.view_pager.userInputEnabled = false
-    end))
-   elseif action == "enableParentScroll" then
-    activity.runOnUiThread(self:runIfAlive(function()
-      -- 单页模式保持禁翻页
-      if not self.singlePage then
-        self.views.view_pager.userInputEnabled = true
-      end
-    end))
-   elseif action == "screenshotResult" then
-    activity.runOnUiThread(self:runIfAlive(function()
-      self:showScreenshotPreview(data)
-    end))
-  end
-end
-
-function AnswerFragment:showScreenshotPreview(base64)
-  -- IO 线程解码期间可能翻页，先固定所属回答
-  local answerId = self.currentAnswerId
-  local pageIds = self.currentPageIds
-
-  Helpers.Screenshot.decodeBase64(base64, self:runIfAlive(function(bmp)
-    -- 解码期间翻了页：位图属旧回答
-    if answerId ~= self.currentAnswerId then
-      bmp.recycle()
-      return
-    end
-
-    -- 视图表已清空（页面销毁竞态）时放弃合成
-    if not pageIds or not pageIds.user_card_wrapper then
-      bmp.recycle()
-      return
-    end
-
-    -- 裁剪高度取自卡片，先同步进网页 paddingTop
-    self:updateWebViewPadding(pageIds)
-
-    Helpers.Screenshot.composeAndPreview(bmp, {
-      cropTop = pageIds.user_card_wrapper.height,
-      title = self.views.toolbar.title,
-      author = pageIds.user_name.text,
-      avatar = pageIds.user_avatar.drawable,
-      shareUrl = "https://www.zhihu.com/answer/" .. (answerId or ""),
-      fileName = "zhihu_answer_" .. os.time() .. ".jpg",
-      onDismiss = self:runIfAlive(function()
-        local webview = pageIds.webview
-        if webview then webview.scrollBy(0, 1) end
-      end),
-    })
-  end))
-end
-
--- 保存到本地
-function AnswerFragment:saveToLocal()
-  local webView = self.currentPageIds and self.currentPageIds.webview
-  if not webView then
-    tip("无法获取当前页面")
-    return
-  end
-
-  local url = webView.url
-  if not url or url == "" then
-    tip("无法获取当前页面URL")
-    return
-  end
-
-  local toolbar = self.views.toolbar
-  local title = toolbar.title
-  local id = self.currentAnswerId
-  local authorText = "未知作者"
-  authorText = self.currentPageIds.user_name.text
-
-  Router.go("local_content", {
-    mode = "save",
-    url = url,
-    title = title,
-    id = id,
-    author = authorText,
-    -- questionId 为 nil（问题信息未回填）时本地不落该字段
-    questionId = self.questionId
-  })
-end
-
 function AnswerFragment:getCurrentHelper()
   if not self.currentHelper then
     tip("无法获取当前页面")
@@ -200,90 +50,30 @@ function AnswerFragment:getCurrentHelper()
   return self.currentHelper
 end
 
-function AnswerFragment:updateToolbar(title, answerCount)
-  local toolbar = self.views.toolbar
-  toolbar.title = title or ""
-  toolbar.subtitle = answerCount and ("共" .. answerCount .. "个回答") or ""
-end
-
-function AnswerFragment:loadQuestionInfo()
-  self.model:loadQuestionInfo(function(question)
-    if question then
-      self.questionId = question.id
-      self:updateToolbar(question.title, question.answer_count)
-    end
-  end)
-end
-
--- 底部栏
-function AnswerFragment:setupBottomBar()
-  local views = self.views
-  views.vote_btn.onClick = function() self:onVote() end
-  views.thank_btn.onClick = function() self:onThank() end
-  views.comment_btn.onClick = function() self:onComment() end
-  -- 收藏按钮：点击弹出选择对话框，长按自动切换默认收藏夹
-  views.collect_btn.onClick = function() self:onCollect(false) end
-  views.collect_btn.onLongClick = function() self:onCollect(true) return true end
-end
-
-function AnswerFragment:updateBottomBar(data)
-  local views = self.views
-  if not data then error("updateBottomBar 传入 data 为空。") return end
-
-  views.vote_count.text = tostring(data.voteupCount or 0)
-  views.thank_count.text = tostring(data.thanksCount or 0)
-  views.comment_count.text = tostring(data.commentCount or 0)
-  views.collect_count.text = tostring(data.favlistsCount or 0)
-  views.vote_icon.imageBitmap = Helpers.Static.materialIcon(data.isLiked and "twotone_thumb_up" or "outline_thumb_up")
-  views.thank_icon.imageBitmap = Helpers.Static.materialIcon(data.isThanked and "twotone_favorite" or "outline_favorite_border")
-  views.collect_icon.imageBitmap = Helpers.Static.materialIcon(data.isFavorited and "twotone_bookmark" or "outline_bookmark_border")
-end
-
--- 滚动联动
-function AnswerFragment:onWebViewScroll(pageIds, scrollX, scrollY, oldScrollX, oldScrollY)
-  if pageIds ~= self.currentPageIds then return end
-
-  local answerId = self.currentAnswerId
-  local cardHeight = 0
-  if answerId and self.pageData[answerId] then
-    cardHeight = self.pageData[answerId].cardHeight or 0
-  end
-
-  if cardHeight == 0 and pageIds.user_card_wrapper then
-    cardHeight = pageIds.user_card_wrapper.height
-    if answerId and self.pageData[answerId] then
-      self.pageData[answerId].cardHeight = cardHeight
-    end
-  end
-
-  local translation = math.min(scrollY, cardHeight)
-  if pageIds and pageIds.user_card_wrapper then
-    pageIds.user_card_wrapper.translationY = -translation
-  end
-end
-
-function AnswerFragment:updateWebViewPadding(pageIds)
-  if not pageIds or not pageIds.webview or not pageIds.user_card_wrapper then return end
-
-  local answerId = self.currentAnswerId
-  local cardHeight = 0
-  if answerId and self.pageData[answerId] then
-    cardHeight = self.pageData[answerId].cardHeight or 0
-  end
-  if cardHeight == 0 then
-    cardHeight = pageIds.user_card_wrapper.height
-  end
-
-  if cardHeight > 0 then
-    local dp = cardHeight / activity.resources.displayMetrics.density
-    pageIds.webview.evaluateJavascript("document.body.style.paddingTop='" .. dp .. "px'", nil)
+function AnswerFragment:bindQuestion(question)
+  if not question then return end
+  self.questionId = question.id or self.questionId
+  self.questionTitle = question.title or self.questionTitle
+  self.views.toolbar.title = self.questionTitle or "回答"
+  local count = question.answerCount or question.answer_count
+  if count then self.views.toolbar.subtitle = count .. " 个回答" end
+  for _, id in ipairs(self.pageStore:orderList()) do
+    local page = self.pageStore:get(id)
   end
 end
 
 function AnswerFragment:setupWebView(webview, answerId, pageIds)
-  webview.onScrollChange = function(view, sx, sy, osx, osy)
+  local page = self.pageStore:get(answerId)
+  webview.onScrollChange = self:runIfAlive(function(view, sx, sy, osx, osy)
     self:onWebViewScroll(pageIds, sx, sy, osx, osy)
-  end
+  end)
+  pageIds.user_card_wrapper.addOnLayoutChangeListener(luajava.createProxy(View.OnLayoutChangeListener, {
+    onLayoutChange = self:runIfAlive(function(view)
+      if view.height == page.cardHeight then return end
+      self.pageStore:setCardHeight(answerId, view.height)
+      if page.loaded then self:updateWebViewPadding(pageIds, answerId) end
+    end),
+  }))
 
   local helper = WebViewHelper.new(webview)
   helper:initSettings():setZhiHuUA():initNoImageMode():initDownloadListener()
@@ -295,56 +85,45 @@ function AnswerFragment:setupWebView(webview, answerId, pageIds)
     answer_code_wrap = Extensions.Config.getBool(Constants.SharedDataKeys.CODE_WRAP),
     enable_screenshot = true
   })
-  helper:setMessageListener(function(action, data)
-    self:onBridgeMessage(action, data)
-  end)
+  helper:setMessageListener(self:runIfAlive(function(action, data)
+    self:ui(function()
+      if answerId == self.currentAnswerId then self:onBridgeMessage(action, data) end
+    end)
+  end))
 
   helper:setWebViewClient({
-    shouldOverrideUrlLoading = function(view, url)
-      if url ~= ("https://www.zhihu.com/appview/answer/" .. answerId) then
-        Router.go("browser", { url = url })
+    shouldOverrideUrlLoading = self:runIfAlive(function(view, url)
+      if url ~= page.url then
+        Router.go(Routes.browser, { url = url })
         return true
       end
       return false
-    end,
-    onPageFinished = function(view, url)
-      self:updateWebViewPadding(pageIds)
+    end),
+    onPageFinished = self:runIfAlive(function(view, url)
+      -- WebView 在错误回调之后仍会发出完成事件。
+      if page.failed or not page.loading then return end
+      page.loading, page.loaded = false, true
+      self:updateWebViewPadding(pageIds, answerId)
+      pageIds.reading_skeleton.visibility = View.GONE
       pageIds.progress.visibility = View.GONE
-      pageIds.webview.visibility = View.VISIBLE
-      -- loaded 不复位则同页永远无法再次加载（loadWebView 靠 loaded/loading 判重）
-      local page = self.pageData[answerId]
-      if page then
-        page.loaded = true
-        page.loading = false
-        -- 附件注入须等页面加载完，about:blank 期 VideoAnswer 未定义会静默 no-op
-        if page.data and page.data.attachmentUrl then
-          self:handleVideoAttachment(pageIds, page.data)
-        end
-      end
-    end,
-    onReceivedError = function(view, errorCode, description, failingUrl)
-      -- 失败只复位 loading：可重试且不算已加载
-      local page = self.pageData[answerId]
-      if page then page.loading = false end
-      if pageIds.progress then pageIds.progress.visibility = View.GONE end
-    end
+      webview.visibility = View.VISIBLE
+      self:handleVideoAttachment(pageIds, page.data)
+    end),
+    onReceivedError = self:runIfAlive(function(view, code, description, failingUrl)
+      if failingUrl and failingUrl ~= view.url and failingUrl ~= page.url then return end
+      self:showPageError(page)
+    end),
+    onReceivedSslError = self:runIfAlive(function(view, handler, err)
+      if err.url == page.url then self:showPageError(page) end
+    end),
   })
   helper:setWebChromeClient({
-    onProgressChanged = function(view, newProgress)
-      if newProgress < 100 then
-        pageIds.progress.progress = newProgress
-        if pageIds.progress.visibility ~= View.VISIBLE then
-          pageIds.progress.visibility = View.VISIBLE
-        end
-       else
-        pageIds.progress.visibility = View.GONE
-      end
-    end,
+    onProgressChanged = self:runIfAlive(function(view, progress)
+      if page.loading then pageIds.progress.progress = progress end
+    end),
   })
-  -- 存入 pageData
-  if self.pageData[answerId] then
-    self.pageData[answerId].helper = helper
-  end
+  -- 保存 WebView helper
+  self.pageStore:setHelper(answerId, helper)
 end
 
 -- ViewPager2
@@ -373,160 +152,114 @@ function AnswerFragment:setupViewPager2()
   self.pagerAdapter = LuaPager2Adapter()
   viewPager.adapter = self.pagerAdapter
 
-  viewPager.registerOnPageChangeCallback(luajava.override(ViewPager2.OnPageChangeCallback, {
-    onPageSelected = function(super, pos) self:onPageSelected(pos) end
-  }))
+  self.pageCallback = luajava.override(ViewPager2.OnPageChangeCallback, {
+    onPageSelected = self:runIfAlive(function(super, pos) self:onPageSelected(pos) end),
+  })
+  viewPager.registerOnPageChangeCallback(self.pageCallback)
 
   self:addPage(self.answerId)
+  self:onPageSelected(0)
 end
 
 function AnswerFragment:addPage(answerId)
   local id = tostring(answerId)
-  if self.pageData[id] then return end
-  self.pageData[id] = { loaded = false, loading = false, data = nil, ids = nil, cardHeight = 0 }
-  table.insert(self.pageOrder, id)
+  if self.pageStore:has(id) then return end
+  self.pageStore:ensure(id)
   self.pagerAdapter.add(self:createPageView(id))
 end
 
 function AnswerFragment:insertPageAt(position, answerId)
   local id = tostring(answerId)
-  if self.pageData[id] then return end
-  self.pageData[id] = { loaded = false, loading = false, data = nil, ids = nil, cardHeight = 0 }
-  table.insert(self.pageOrder, position, id)
+  if self.pageStore:has(id) then return end
+  self.pageStore:insertAt(position, id)
   self.pagerAdapter.add(position - 1, self:createPageView(id))
 end
 
--- 创建页面：加载作者信息 → 测量卡片高度 → 加载WebView
 function AnswerFragment:createPageView(answerId)
   local pageIds = {}
   local view = loadlayout(Layouts.pages.answer.page_item, pageIds)
-  self.pageData[answerId].ids = pageIds
-
+  local page = self.pageStore:get(answerId)
+  page.url = "https://www.zhihu.com/appview/answer/" .. answerId
+  self.model:markUsed(answerId)
+  self.pageStore:setIds(answerId, pageIds)
   self:setupWebView(pageIds.webview, answerId, pageIds)
-
-  -- 加载作者信息
-  self.model:loadAnswer(answerId, function(success, answerData)
-    if not self.views or not self.pageData[answerId] then return end
-
-    if success then
-      self.pageData[answerId].data = answerData
-      self:updatePageCard(pageIds, answerData)
-
-      -- 如果是当前页，更新底部栏
-      if answerId == self.currentAnswerId then
-        self:updateBottomBar(answerData)
-      end
-    end
-
-    -- 测量卡片高度后加载WebView
-    pageIds.user_card_wrapper.post({
-      run = self:runIfAlive(function()
-        local cardHeight = pageIds.user_card_wrapper.height
-        self.pageData[answerId].cardHeight = cardHeight
-        self:loadWebView(answerId, pageIds)
-      end)
-    })
-
-    -- 1 秒超时兜底直接加载
-    Helpers.UI.runDelayed(1000, self:runIfAlive(function()
-      if self.pageData[answerId] and not self.pageData[answerId].loading then
-        self:loadWebView(answerId, pageIds)
-      end
-    end))
-  end)
-
+  pageIds.login_btn.onClick = self:runIfAlive(function() Router.go(Routes.login) end)
+  pageIds.retry_btn.onClick = self:runIfAlive(function() self:retryPage(page) end)
+  self:retryPage(page)
   return view
 end
 
--- 统一的加载WebView方法
-function AnswerFragment:loadWebView(answerId, pageIds)
-  local page = self.pageData[answerId]
-  if not page or page.loaded or page.loading then return end
+function AnswerFragment:showPageError(page, reason, code)
+  page.loading, page.loaded, page.failed = false, false, true
+  page.ids.reading_skeleton.visibility = View.GONE
+  page.ids.user_card_wrapper.visibility = View.INVISIBLE
+  page.ids.login_btn.visibility = code == 401 and View.VISIBLE or View.GONE
+  page.ids.error_subtitle.text = reason or "网页暂时无法加载，请检查网络连接"
+  page.ids.progress.visibility = View.GONE
+  page.ids.webview.visibility = View.GONE
+  page.ids.error_view.visibility = View.VISIBLE
+end
 
+function AnswerFragment:retryPage(page)
+  if page.loading or page.fetching then return end
+  page.failed, page.loaded = false, false
+  page.ids.reading_skeleton.visibility = View.VISIBLE
+  page.ids.user_card_wrapper.visibility = View.VISIBLE
+  page.ids.error_view.visibility = View.GONE
+  page.ids.progress.progress = 0
+  page.ids.progress.visibility = View.VISIBLE
+  if page.data then
+    self:loadWebView(page.id)
+    return
+  end
+  page.fetching = true
+  self.model:loadAnswer(page.id, self:runIfAlive(function(success, data, reason, code)
+    page.fetching = false
+    if not success or not data then
+      self:showPageError(page, reason, code)
+      return
+    end
+    self.pageStore:setData(page.id, data)
+    if data.question then self:bindQuestion(data.question) end
+    self:updatePageCard(page.ids, data)
+    if page.id == self.currentAnswerId then self:updateBottomBar(data) end
+    page.ids.user_card_wrapper.post(self:runIfAlive(function() self:loadWebView(page.id) end))
+    -- 未附着的相邻页要等到滑入后才会执行 post。
+    self:later(1000, function() self:loadWebView(page.id) end)
+  end))
+end
+
+function AnswerFragment:loadWebView(answerId)
+  local page = self.pageStore:get(answerId)
+  if not page or page.loaded or page.loading or page.failed then return end
   page.loading = true
+  page.ids.webview.loadUrl(page.url)
 
-  if pageIds.progress then
-    pageIds.progress.visibility = View.VISIBLE
-  end
-
-  pageIds.webview.loadUrl("https://www.zhihu.com/appview/answer/" .. answerId)
-
-  -- 预加载相邻回答（仅首次）
-  if self.isFirstLoad and answerId == self.answerId then
+  if answerId == self.currentAnswerId then
     self.isFirstLoad = false
-    local prevId = self.model:getPrevAnswerId(answerId)
-    local nextId = self.model:getNextAnswerId(answerId)
-
-    if prevId and not self.pageData[tostring(prevId)] then
-      self:insertPageAt(1, prevId)
-      self.views.view_pager.setCurrentItem(1, false)
-    end
-    if nextId and not self.pageData[tostring(nextId)] then
-      self:addPage(nextId)
-    end
+    self:tryAddAdjacent(answerId)
   end
-end
-
-function AnswerFragment:updatePageCard(pageIds, data)
-  if not pageIds or not data then return end
-
-  if pageIds.user_card then
-    pageIds.user_card.onClick = function()
-      local author = data.author
-      if author and author.id then
-        Router.go("people", { id = author.id, data = author })
-      end
-    end
-  end
-
-  if pageIds.user_name then
-    pageIds.user_name.text = data.author and data.author.name or "未知用户"
-  end
-  if pageIds.user_headline then
-    local headline = (data.author and data.author.headline) or ""
-    if headline == "" then headline = "Ta还没有签名哦~" end
-    pageIds.user_headline.text = headline
-  end
-  if pageIds.user_avatar and data.author then
-    Helpers.Image.load(pageIds.user_avatar, data.author.avatarUrl)
-  end
-end
-
--- 处理视频回答
-function AnswerFragment:handleVideoAttachment(pageIds, data)
-  -- 超时兜底先 loadWebView 时数据可能仍在飞行，页面加载完不再触发注入，接受此竞态
-  if not data then return end
-
-  local attachmentUrl = data.attachmentUrl
-  if not attachmentUrl then return end
-
-  local js = string.format(
-  "if(window.VideoAnswer){window.VideoAnswer.setVideoUrl('%s');window.VideoAnswer.init();}",
-  attachmentUrl
-  )
-  pageIds.webview.evaluateJavascript(js, nil)
 end
 
 function AnswerFragment:tryAddAdjacent(answerId)
   if self.isAdding then return end
-  local idx = nil
-  for i, id in ipairs(self.pageOrder) do
-    if id == answerId then idx = i break end
-  end
+  local idx = self.pageStore:indexOf(answerId)
   if not idx then return end
 
   self.isAdding = true
+  local last = idx == #self.pageStore:orderList()
 
   if idx == 1 then
     local prevId = self.model:getPrevAnswerId(answerId)
-    if prevId and not self.pageData[tostring(prevId)] then
+    if prevId and not self.pageStore:has(tostring(prevId)) then
       self:insertPageAt(1, prevId)
+      self.views.view_pager.setCurrentItem(1, false)
     end
   end
 
-  if idx == #self.pageOrder then
+  if last then
     local nextId = self.model:getNextAnswerId(answerId)
-    if nextId and not self.pageData[tostring(nextId)] then
+    if nextId and not self.pageStore:has(tostring(nextId)) then
       self:addPage(nextId)
     end
   end
@@ -535,91 +268,21 @@ function AnswerFragment:tryAddAdjacent(answerId)
 end
 
 function AnswerFragment:onPageSelected(pos)
-  local answerId = self.pageOrder[pos + 1]
+  local answerId = self.pageStore:orderList()[pos + 1]
   if not answerId then return end
   self.currentAnswerId = answerId
-  local page = self.pageData[answerId]
+  local page = self.pageStore:get(answerId)
   if page then
     self.currentPageIds = page.ids
     self.currentHelper = page.helper
-    if page.data then
-      self:updateBottomBar(page.data)
-    end
+    self:updateBottomBar(page.data)
+    self:onWebViewScroll(page.ids, 0, page.ids.webview.scrollY)
   end
-  self:tryAddAdjacent(answerId)
-end
-
-function AnswerFragment:getCurrentData()
-  local page = self.pageData[self.currentAnswerId]
-  return page and page.data
-end
-
-function AnswerFragment:onVote()
-  local data = self:getCurrentData()
-  if not data then return end
-
-  self.model:like(self.currentAnswerId, data.isLiked, function(success, isUp)
-    if success then
-      data.isLiked = isUp
-      data.voteupCount = data.voteupCount + (isUp and 1 or -1)
-      self:updateBottomBar(data)
-      tip(isUp and "点赞成功" or "取消点赞")
-    end
-  end)
-end
-
-function AnswerFragment:onThank()
-  local data = self:getCurrentData()
-  if not data then return end
-
-  self.model:thank(self.currentAnswerId, data.isThanked, function(success, isThank)
-    if success then
-      data.isThanked = isThank
-      data.thanksCount = data.thanksCount + (isThank and 1 or -1)
-      self:updateBottomBar(data)
-      tip(isThank and "感谢成功" or "取消感谢")
-    end
-  end)
-end
-
-function AnswerFragment:onComment()
-  if self.currentAnswerId then
-    local CommentSheet = require("components.dialog.comment_sheet")
-    CommentSheet.show({ contentId = self.currentAnswerId, contentType = "answer" })
-  end
-end
-
-function AnswerFragment:onCollect(autoToggle)
-  local data = self:getCurrentData()
-  if not data then
-    tip("无法获取回答信息")
-    return
-  end
-
-  local CollectionMoveSheet = require("components.dialog.collection_move_sheet")
-  CollectionMoveSheet.show({
-    contentId = self.currentAnswerId,
-    contentType = "answer",
-    autoToggle = autoToggle or false,
-    onSuccess = self:runIfAlive(function(stillInAnyCollection, addCount)
-      if stillInAnyCollection then
-        data.favlistsCount = (data.favlistsCount or 0) + 1
-        data.isFavorited = true
-       else
-        data.favlistsCount = (data.favlistsCount or 0) - 1
-        data.isFavorited = false
-      end
-      self:updateBottomBar(data)
-
-      local msg = addCount > 0
-      and (autoToggle and "已收藏到默认收藏夹" or "已添加到收藏夹")
-      or (autoToggle and "已从默认收藏夹取消收藏" or "已从收藏夹移除")
-      tip(msg)
-    end),
-    onError = self:runIfAlive(function(err)
-      tip(err or "操作失败")
+  if page and page.data and not self.isFirstLoad then
+    self:ui(function()
+      if self.currentAnswerId == answerId then self:tryAddAdjacent(answerId) end
     end)
-  })
+  end
 end
 
 function AnswerFragment:setupFloatButtons()
@@ -639,18 +302,17 @@ function AnswerFragment:setupFloatButtons()
 
     if direction == "up" then
       webview.evaluateJavascript("window.scrollY", {
-        onReceiveValue = function(scrollY)
+        onReceiveValue = self:runIfAlive(function(scrollY)
+          if not self.currentPageIds or self.currentPageIds.webview ~= webview then return end
           local currentScroll = tonumber(scrollY) or 0
           if currentScroll <= 0 then
-            self.views.appbar.setExpanded(true, true)
            else
             webview.evaluateJavascript("window.scrollBy(0, -window.innerHeight)", nil)
           end
-        end
+        end)
       })
      else -- direction == "down"
       webview.evaluateJavascript("window.scrollBy(0, window.innerHeight)", nil)
-      self.views.appbar.setExpanded(false, true)
     end
   end
 
@@ -660,6 +322,11 @@ end
 
 function AnswerFragment:initViews()
   local views = self.views
+  local toolbarParams = views.toolbar.layoutParams
+  if toolbarParams and toolbarParams.setScrollFlags then
+    toolbarParams.setScrollFlags(0)
+    views.toolbar.layoutParams = toolbarParams
+  end
   self:setupEdgeToEdge({
     top = {views.appbar},
     bottom = {
@@ -673,14 +340,10 @@ function AnswerFragment:initViews()
   self:setupBottomBar()
   self:setupViewPager2()
   self:setupFloatButtons()
-  views.floating_toolbar.onGenericMotion = function()
-    return false
-  end
-  views.float_scroll_container.onGenericMotion = function()
-    return false
-  end
 
-  self:loadQuestionInfo()
+  self.model:loadQuestionInfo(self:runIfAlive(function(question)
+    self:bindQuestion(question)
+  end))
 end
 
 function AnswerFragment:onVolumeUp()
@@ -733,12 +396,12 @@ function AnswerFragment:onPause()
 end
 
 function AnswerFragment:onDestroy()
-  for _, page in pairs(self.pageData) do
-    if page.helper then
-      page.helper:destroy()
-    end
+  if self.pageCallback then
+    self.views.view_pager.unregisterOnPageChangeCallback(self.pageCallback)
+    self.pageCallback = nil
   end
-  self.pageData = {}
+  self.pageStore:destroy()
+  self.currentPageIds, self.currentHelper, self.pagerAdapter = nil, nil, nil
   if self.model then
     self.model:destroy()
   end

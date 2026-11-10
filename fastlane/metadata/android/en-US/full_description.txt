@@ -1,0 +1,8 @@
+Hydrogen 是一个基于 LuaJVM 开发的知乎第三方 Android 客户端，界面与业务逻辑均由 Lua 编写，运行在自研的 luajvm 引擎上。
+
+主要功能：
+- 浏览知乎首页推荐、热榜与关注信息流
+- 阅读回答、文章与评论，支持搜索与扫码
+- 自定义主题与动态取色等个性化设置
+
+Hydrogen 是完全自由的开源软件，采用 MIT 许可。完整源码（包括全部 Lua 实现）托管在 https://github.com/zhihulite/Hydrogen ，欢迎前往提交问题与贡献代码。

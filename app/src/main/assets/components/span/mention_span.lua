@@ -42,7 +42,7 @@ function M.new(userId, userName, repinInfo)
 
   -- ClickableSpan 用于点击
   return SpanUtil.bundle(span, SpanUtil.clickable(function()
-    Router.go("people", { id = userId })
+    Router.go(Routes.people, { id = userId })
   end))
 end
 

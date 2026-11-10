@@ -3,8 +3,7 @@ tool={
   version="1.1",
 }
 appName="Hydrogen"--应用名称
-packageName="com.zhihu.hydrogen.x"--应用包名
-debugActivity="org.luajvm.android.host.LuaRunActivity"--运行Lua的Activity
+packageName="io.github.zhihulite.hydrogen"--应用包名
 
 include={"project:app"}--导入，第一个为主程序
 compileLua=false--编译Lua，nil为跟随全局

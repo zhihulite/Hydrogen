@@ -15,7 +15,7 @@ return {
   layout_width = "fill",
   layout_height = "fill",
   id = "main_container",
-  backgroundColor = colors.background,
+  backgroundColor = colors.surface,
   {
     AppBarLayout,
     id = "appbar",
@@ -25,7 +25,8 @@ return {
       MaterialToolbar,
       id = "toolbar",
       layout_width = "fill",
-      layout_height = "wrap"
+      layout_height = "64dp",
+      navigationContentDescription = "返回",
     },
     {
       TabLayout,

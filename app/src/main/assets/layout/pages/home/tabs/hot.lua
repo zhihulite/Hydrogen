@@ -1,10 +1,5 @@
 -- layout/pages/home/tabs/hot.lua
--- 热榜页面布局（SwipeRefreshLayout + RecyclerView）
+-- 全站热榜与下拉刷新
 
 local L = Helpers.Layout
-
-return L.refreshList({
-  refreshId = "swipe_refresh",
-  recyclerId = "recycler_view",
-  padding = AppSpacing.list,
-})
+return L.refreshList({ orientation = "vertical" })

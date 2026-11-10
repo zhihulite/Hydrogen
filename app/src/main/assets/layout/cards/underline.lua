@@ -5,9 +5,7 @@ import "com.google.android.material.divider.MaterialDivider"
 
 local L = Helpers.Layout
 
-local colors = AppTheme.colors
-
-return L.card({ style = "basic", cardBackgroundColor = colors.surface, strokeColor = colors.outline },
+return L.card({},
 L.text("content", AppTextStyle.bodyMedium, nil, { maxLines = 5, ellipsize = "end" }),
 {
   MaterialDivider,

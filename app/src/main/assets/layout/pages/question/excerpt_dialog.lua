@@ -1,7 +1,7 @@
 -- layout/pages/question/excerpt_dialog.lua
 -- 问题详情弹窗布局
 
-import "org.luajvm.android.widget.LuaWebView"
+import "io.github.zhihulite.hydrogen.lua.widget.LuaWebView"
 
 return {
   LuaWebView,

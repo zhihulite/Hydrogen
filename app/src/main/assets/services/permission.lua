@@ -6,10 +6,9 @@ local M = {}
 import "androidx.core.app.ActivityCompat"
 import "androidx.activity.result.contract.ActivityResultContracts"
 import "android.content.pm.PackageManager"
-import "com.google.android.material.dialog.MaterialAlertDialogBuilder"
 
 local launcher = nil
-local pendingCallback = nil
+local pendingQueue = {}
 
 function M.check(permission)
   return ActivityCompat.checkSelfPermission(activity, permission) == PackageManager.PERMISSION_GRANTED
@@ -21,10 +20,8 @@ function M.init()
     launcher = activity.registerForActivityResult(
     ActivityResultContracts.RequestPermission(),
     function(granted)
-      if pendingCallback then
-        pendingCallback(granted)
-        pendingCallback = nil
-      end
+      local next = table.remove(pendingQueue, 1)
+      if next and next.callback then next.callback(granted) end
     end
     )
   end
@@ -37,27 +34,29 @@ function M.request(permission, callback, rationale)
   end
 
   if rationale then
-    MaterialAlertDialogBuilder(activity)
-    .setTitle(rationale.title or "权限说明")
-    .setMessage(rationale.message or "需要此权限才能继续使用该功能")
-    .setPositiveButton("授权", function()
-      M.launch(permission, callback)
-    end)
-    .setNegativeButton("取消", function()
-      if callback then callback(false) end
-    end)
-    -- 返回键或点击弹窗外部走 cancel，同样要回调结果，避免调用方悬挂等待
-    .setOnCancelListener(function()
-      if callback then callback(false) end
-    end)
-    .show()
+    Helpers.MaterialDialog.show({
+      title = rationale.title or "权限说明",
+      message = rationale.message or "需要此权限才能继续使用该功能",
+      positiveText = "授权",
+      onPositive = function()
+        M.launch(permission, callback)
+      end,
+      negativeText = "取消",
+      onNegative = function()
+        if callback then callback(false) end
+      end,
+      -- 返回键或点击弹窗外部走 cancel，同样要回调结果，避免调用方悬挂等待
+      onCancel = function()
+        if callback then callback(false) end
+      end,
+    })
    else
     M.launch(permission, callback)
   end
 end
 
 function M.launch(permission, callback)
-  pendingCallback = callback
+  table.insert(pendingQueue, { permission = permission, callback = callback })
   if not launcher then
     error("必须在 onCreate 或 onStart 前调用一次 permission 的 init 方法")
   end

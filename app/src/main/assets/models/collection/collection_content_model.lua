@@ -6,7 +6,6 @@ local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapte
 local CollectionMoveSheet = require("components.dialog.collection_move_sheet")
 
 import "androidx.appcompat.widget.PopupMenu"
-import "com.google.android.material.dialog.MaterialAlertDialogBuilder"
 
 local CollectionContentModel = Extensions.Class(PageToolModel)
 
@@ -50,7 +49,7 @@ function CollectionContentModel:createAdapter(dataList)
       return SimpleRecyclerAdapter.inflate(Layouts.cards.collection_content)
     end,
     onBind = function(views, item, position, holder)
-      views.title.text = item.title or ""
+      views.title.text = htmlToText(item.title)
       views.preview.text = item.preview or ""
       views.like_count.text = tostring(item.voteupCount)
       views.comment_count.text = tostring(item.commentCount)
@@ -130,10 +129,7 @@ function CollectionContentModel:followCollection(callback)
 end
 
 function CollectionContentModel:removeFromCollection(contentId, contentType)
-  MaterialAlertDialogBuilder(activity)
-  .setTitle("取消收藏")
-  .setMessage("确定取消收藏吗？取消后不可恢复！")
-  .setPositiveButton("确定", function()
+  Helpers.MaterialDialog.confirm("确定取消收藏吗？取消后不可恢复！", function()
     local url = "https://api.zhihu.com/collections/" .. self.collectionId ..
     "/contents/" .. contentId .. "?content_type=" .. contentType
 
@@ -143,9 +139,7 @@ function CollectionContentModel:removeFromCollection(contentId, contentType)
         self:refresh()
       end
     end)
-  end)
-  .setNegativeButton("取消", nil)
-  .show()
+  end, nil, "取消收藏")
 end
 
 function CollectionContentModel:showItemMenu(item, anchorView)

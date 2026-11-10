@@ -1,65 +1,59 @@
 -- pages/fragment/people_more/people_more_fragment.lua
--- 用户更多内容
+-- 主页更多内容与细分内容列表
 
 local BaseFragment = require("pages.base.base_fragment")
+local PeopleMoreModel = require("models.user.people_more_model")
 
-local PeopleMoreFragment = Extensions.Class(BaseFragment)
-
-function PeopleMoreFragment:ctor()
-  self.userId = nil
-  self.moreType = nil
-  self.title = "更多内容"
-  self.model = nil
-end
+local PeopleMoreFragment = Extensions.Class(BaseFragment, { "people_more" })
 
 function PeopleMoreFragment:onCreate(params)
   self.userId = tostring(params.id)
-  self.moreType = params.title or ""
-  self.title = self.moreType
-
-  if self.moreType:find("收藏") then
-    self.model = require("models.collection.collection_tab_model"):new(self.userId)
-   else
-    self.model = require("models.user.people_more_model"):new(self.userId, self.moreType)
+  local title = params.title or "更多内容"
+  self.model = PeopleMoreModel(self.userId, title)
+  if title == "更多内容" or title:find("收藏") then
+    self.defaultTab = "created"
+   elseif title:find("专栏") then
+    self.defaultTab = "column"
+   elseif title:find("视频合集") and not title:find("详情") then
+    self.defaultTab = "videos"
   end
+  self.title = self.defaultTab and "更多内容" or title
+  self.showFollowed = title:find("关注") and title:find("收藏") and true or false
+  self.model.showFollowed = self.showFollowed
 end
 
 function PeopleMoreFragment:initLayout()
-  if self.moreType:find("收藏") then
-    self.root_view = loadlayout(Layouts.pages.people_more.collections, self.views)
-   else
-    self.root_view = loadlayout(Layouts.pages.people_more.main, self.views)
-  end
-end
-
--- 收集所有需要底部导航栏避让的页面并设置 clipToPadding
-function PeopleMoreFragment:collectAllBottomViews()
-  return self:collectModelBottomViews(self.model)
+  local layout = self.defaultTab and Layouts.pages.people_more.collections or Layouts.pages.people_more.main
+  self.root_view = loadlayout(layout, self.views)
 end
 
 function PeopleMoreFragment:initViews()
   local views = self.views
-
-  Helpers.UI.setupToolbar(views.toolbar, { title = self.title })
-
-  if self.moreType:find("收藏") then
-    if views.view_pager and views.tab_layout then
-      self.model:setupTabs(views.view_pager, views.tab_layout)
-      self.model:ensureLoaded()
-    end
+  local menu = { { title = "刷新", click = function() self.model:refresh() end } }
+  if self.defaultTab then
+    table.insert(menu, {
+      title = self.showFollowed and "创建的收藏夹" or "关注的收藏夹",
+      click = function(item)
+        self.showFollowed = not self.showFollowed
+        self.model.showFollowed = self.showFollowed
+        item.title = self.showFollowed and "创建的收藏夹" or "关注的收藏夹"
+        self.model:clear("created")
+        local tab = views.tab_layout.getTabAt(0)
+        tab.text = self.showFollowed and "关注的收藏夹" or "收藏夹"
+        tab.select()
+        self.model:ensureLoaded("created")
+      end,
+    })
+    self.model:setupTabs(views.view_pager, views.tab_layout, self.defaultTab)
    else
-    if views.recycler_view then
-      self.model:setupSingle(views.recycler_view, views.swipe_refresh)
-      self.model:ensureLoaded()
-    end
+    self.model:setupSingle(views.recycler_view, views.swipe_refresh)
   end
-
-  -- 收集所有需要底部避让的视图
-  local bottomViews = self:collectAllBottomViews()
+  Helpers.UI.setupToolbar(views.toolbar, { title = self.title, menu = menu })
   self:setupEdgeToEdge({
     top = { views.main_container },
-    bottom = bottomViews
+    bottom = self:collectModelBottomViews(self.model),
   })
+  self.model:ensureLoaded(self.defaultTab)
 end
 
 function PeopleMoreFragment:onDestroy()

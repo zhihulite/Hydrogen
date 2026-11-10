@@ -2,7 +2,7 @@
 -- 主题选择器选项组（标签 + 一行多选项的 chip 流）
 
 import "androidx.appcompat.widget.LinearLayoutCompat"
-import "com.hydrogen.FixedChipGroup"
+import "io.github.zhihulite.hydrogen.FixedChipGroup"
 
 local L = Helpers.Layout
 
@@ -11,17 +11,17 @@ return {
   layout_width = "fill",
   layout_height = "wrap",
   orientation = "vertical",
-  paddingLeft = AppSpacing.xl,
-  paddingRight = AppSpacing.xl,
+  paddingStart = AppSpacing.xl,
+  paddingEnd = AppSpacing.xl,
   paddingTop = AppSpacing.md,
   paddingBottom = AppSpacing.xs,
-  L.text("label", AppTextStyle.labelLarge, nil, { layout_marginBottom = AppSpacing.sm }),
+  L.text("label", AppTextStyle.titleMedium, nil, { layout_marginBottom = AppSpacing.md }),
   {
     FixedChipGroup,
     id = "chip_group",
     layout_width = "fill",
     layout_height = "wrap",
-    chipSpacingHorizontal = AppSpacing.md,
+    chipSpacingHorizontal = AppSpacing.sm,
     chipSpacingVertical = AppSpacing.sm,
   }
 }

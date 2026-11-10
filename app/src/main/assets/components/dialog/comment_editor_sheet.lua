@@ -8,7 +8,9 @@ import "androidx.appcompat.widget.LinearLayoutCompat"
 import "androidx.recyclerview.widget.RecyclerView"
 import "androidx.recyclerview.widget.GridLayoutManager"
 import "androidx.appcompat.widget.AppCompatImageView"
-import "com.google.android.material.button.MaterialButton"
+import "com.google.android.material.card.MaterialCardView"
+import "com.google.android.material.appbar.MaterialToolbar"
+import "com.google.android.material.bottomsheet.BottomSheetBehavior"
 import "com.google.android.material.bottomsheet.BottomSheetDialog"
 import "com.google.android.material.progressindicator.LinearProgressIndicator"
 import "android.view.View"
@@ -19,6 +21,8 @@ import "java.util.regex.Pattern"
 import "android.text.style.ReplacementSpan"
 import "android.text.style.CharacterStyle"
 
+local Scope = require("core.scope")
+local AtUserSheet = require("components.dialog.at_user_sheet")
 local TextWatcher = luajava.bindClass("android.text.TextWatcher")
 
 local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
@@ -103,6 +107,17 @@ local function getSendText(editable, imageUrl, imageWidth, imageHeight, isGif, s
   return textContent
 end
 
+local function action(id, title, icon)
+  return {
+    Helpers.MaterialWidgets.IconButton_Small,
+    id = id,
+    layout_width = "48dp",
+    layout_height = "48dp",
+    contentDescription = title,
+    icon = Helpers.Static.materialDrawable(icon, 24, true),
+  }
+end
+
 --- 显示评论编辑器面板
 --- @param opts table 配置项
 --- @param opts.contentType string 内容类型 (answer/article/pin/question/comment)
@@ -118,6 +133,8 @@ function M.show(opts)
   local authorName = opts.authorName or ""
   local placeholder = opts.placeholder or (authorName ~= "" and "回复 " .. authorName or "发表评论")
 
+  local scope = Scope()
+  local bottomSheet = BottomSheetDialog(activity)
   local views = {}
   local colors = AppTheme.colors
   local layout = {
@@ -126,69 +143,65 @@ function M.show(opts)
     layout_width = "match_parent",
     layout_height = "match_parent",
     {
-      LinearLayoutCompat,
-      id = "input_lay",
-      layout_width = "match_parent",
+      MaterialToolbar,
+      id = "toolbar",
+      layout_width = "fill",
+      layout_height = "64dp",
+    },
+    L.card({
+      id = "reply_context",
+      clickable = false,
+      visibility = authorName ~= "" and View.VISIBLE or View.GONE,
+      inner = { layout_width = "fill", paddingTop = AppSpacing.lg, paddingBottom = AppSpacing.lg },
+    },
+      L.text(nil, AppTextStyle.titleMedium, "回复 " .. authorName, { maxLines = 1, ellipsize = "end" }),
+      L.text(nil, AppTextStyle.bodyMedium, opts.replyContent and tostring(opts.replyContent) or "", {
+        maxLines = 2, ellipsize = "end", layout_marginTop = AppSpacing.sm,
+        visibility = opts.replyContent and View.VISIBLE or View.GONE,
+      })
+    ),
+    {
+      MaterialCardView,
+      layout_width = "fill",
       layout_height = 0,
       layout_weight = 1,
-      L.edit("input", AppTextStyle.bodyMedium, placeholder, {
-        layout_height = "wrap_content",
-        maxLines = 10,
-        padding = "16dp",
-        gravity = Gravity.TOP,
+      layout_marginStart = AppSpacing.xl,
+      layout_marginEnd = AppSpacing.xl,
+      layout_marginTop = AppSpacing.lg,
+      radius = "24dp",
+      cardElevation = 0,
+      strokeWidth = 0,
+      cardBackgroundColor = colors.surfaceContainerLow,
+      L.edit("input", AppTextStyle.bodyLarge, placeholder, {
+        layout_height = "fill",
+        backgroundColor = 0,
+        padding = "20dp",
+        gravity = Gravity.TOP | Gravity.START,
         inputType = 0x00020001,
       }),
     },
     {
       LinearLayoutCompat,
       orientation = "horizontal",
-      layout_width = "match_parent",
-      layout_height = "wrap_content",
-      paddingLeft = "16dp",
-      paddingRight = "16dp",
-      paddingTop = "8dp",
-      paddingBottom = "12dp",
+      layout_width = "fill",
+      layout_height = "wrap",
+      paddingStart = AppSpacing.xl,
+      paddingEnd = AppSpacing.xl,
+      paddingTop = AppSpacing.md,
+      paddingBottom = AppSpacing.lg,
       gravity = Gravity.CENTER_VERTICAL,
+      action("at_btn", "提及用户", "twotone_alternate_email"),
+      action("emoji_panel_btn", "表情", "twotone_emoji_emotions"),
+      action("image_btn", "添加图片", "twotone_image"),
       {
-        LinearLayoutCompat,
-        orientation = "horizontal",
+        Helpers.MaterialWidgets.Button_Filled_Medium_Round,
+        id = "send_btn",
         layout_width = 0,
         layout_weight = 1,
-        layout_height = "wrap_content",
-        {
-          AppCompatImageView,
-          id = "image_btn",
-          layout_width = "28dp",
-          layout_height = "28dp",
-          imageBitmap = Helpers.Static.materialIcon("twotone_image"),
-          colorFilter = colors.onSurfaceVariant,
-        },
-        {
-          AppCompatImageView,
-          id = "at_btn",
-          layout_width = "28dp",
-          layout_height = "28dp",
-          layout_marginLeft = "20dp",
-          imageBitmap = Helpers.Static.materialIcon("twotone_alternate_email"),
-          colorFilter = colors.onSurfaceVariant,
-        },
-        {
-          AppCompatImageView,
-          id = "emoji_panel_btn",
-          layout_width = "28dp",
-          layout_height = "28dp",
-          layout_marginLeft = "20dp",
-          imageBitmap = Helpers.Static.materialIcon("twotone_emoji_emotions"),
-          colorFilter = colors.onSurfaceVariant,
-        },
-      },
-      {
-        AppCompatImageView,
-        id = "send_btn",
-        layout_width = "28dp",
-        layout_height = "28dp",
-        imageBitmap = Helpers.Static.materialIcon("twotone_send"),
-        colorFilter = colors.onSurfaceVariant,
+        layout_height = "56dp",
+        layout_marginStart = AppSpacing.md,
+        text = "发送",
+        icon = Helpers.Static.materialDrawable("twotone_send", 24, true),
       },
     },
     {
@@ -207,14 +220,7 @@ function M.show(opts)
         layout_height = "60dp",
         scaleType = "centerCrop",
       },
-      {
-        AppCompatImageView,
-        id = "remove_image_btn",
-        layout_width = "24dp",
-        layout_height = "24dp",
-        imageBitmap = Helpers.Static.materialIcon("twotone_close"),
-        colorFilter = colors.error,
-      },
+      action("remove_image_btn", "移除图片", "twotone_close"),
     },
     {
       LinearProgressIndicator,
@@ -228,15 +234,28 @@ function M.show(opts)
       id = "emoji_grid",
       layout_width = "match_parent",
       layout_height = "240dp",
+      backgroundColor = colors.surfaceContainerHigh,
       visibility = View.GONE,
     },
   }
 
   local root = loadlayout(layout, views)
   local inputView = views.input
-  local isAtSheetOpen = false
+  local atSheet
+  local function dismiss() bottomSheet.dismiss() end
+  Helpers.UI.setupToolbar(views.toolbar, {
+    title = "写评论",
+    navCallback = dismiss,
+    menu = {
+      { id = "close", title = "关闭", asAction = "always", icon = Helpers.Static.materialDrawable("twotone_close", 24), click = dismiss },
+    },
+  })
   local isProcessingUrl = false
   local isEmojiVisible = false
+  inputView.onClick = function()
+    isEmojiVisible = false
+    views.emoji_grid.visibility = View.GONE
+  end
   local emojiList = Helpers.Static.zemojiList()
 
   local uploadedImageUrl = nil
@@ -276,7 +295,7 @@ function M.show(opts)
 
       local spans = editable.getSpans(startPos, urlEndPos, ReplacementSpan)
       if not spans or #spans == 0 then
-        fetchUrlTitle(lastUrl, function(title, iconName)
+        fetchUrlTitle(lastUrl, scope:runIfAlive(function(title, iconName)
           -- 请求往返期间用户可能已改动文本，区间越界或内容不再是原 URL 时放弃替换
           if urlEndPos > editable.length() or editable.subSequence(startPos, urlEndPos).toString() ~= lastUrl then
             isProcessingUrl = false
@@ -293,7 +312,7 @@ function M.show(opts)
           local link = LinkSpan.new(lastUrl, displayText, iconName)
           link.setSpan(editable, startPos, endPos, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
           isProcessingUrl = false
-        end)
+        end))
         return
       end
     end
@@ -302,7 +321,7 @@ function M.show(opts)
   end
 
   views.image_btn.onClick = function()
-    Extensions.File.pickFile("image/*", function(uri, name)
+    activity.pickFile("image/*", scope:runIfAlive(function(uri, name)
       if uri then
         uploadSeq = uploadSeq + 1
         local seq = uploadSeq
@@ -317,12 +336,14 @@ function M.show(opts)
         -- 解码期间预览已展示，占住 isUploading 让发送按钮等待图片就绪
         isUploading = true
         task(function()
-          local imageBytes = Extensions.File.readUriAsBytes(uri)
+          local imageBytes = activity.readUri(uri)
           if not imageBytes then return nil end
-          local width, height = Extensions.File.getImageSizeFromBytes(imageBytes)
-          local isGif = Extensions.File.isGifFromBytes(imageBytes)
+          local size = activity.getImageSize(imageBytes)
+          if not size then return nil end
+          local width, height = size[1], size[2]
+          local isGif = activity.isGif(imageBytes)
           return imageBytes, width, height, isGif
-          end, function(imageBytes, width, height, isGif)
+          end, scope:runIfAlive(function(imageBytes, width, height, isGif)
           -- 后台解码期间重选或移除图片则丢弃本次结果，状态由新流程接管
           if seq ~= uploadSeq then return end
           if not imageBytes then
@@ -334,7 +355,7 @@ function M.show(opts)
           views.upload_progress.visibility = View.VISIBLE
           views.upload_progress.indeterminate = true
 
-          ImageUploader.upload(imageBytes, function(success, imageUrl)
+          ImageUploader.upload(imageBytes, scope:runIfAlive(function(success, imageUrl)
             if seq ~= uploadSeq then return end
             isUploading = false
             views.upload_progress.visibility = View.GONE
@@ -347,10 +368,10 @@ function M.show(opts)
              else
               tip("图片上传失败")
             end
-          end)
-        end)
+          end))
+        end))
       end
-    end)
+    end))
   end
 
   views.remove_image_btn.onClick = function()
@@ -362,78 +383,42 @@ function M.show(opts)
     views.upload_progress.visibility = View.GONE
   end
 
-  local mainWatcher = luajava.createProxy(TextWatcher, {
-    beforeTextChanged = function() end,
-    onTextChanged = function() end,
-    afterTextChanged = function(editable)
-      if not isAtSheetOpen then
-        local cursor = inputView.selectionStart
-        -- @
-        if cursor > 0 and editable.charAt(cursor - 1) == 64 then
-          isAtSheetOpen = true
-
-          local AtUserSheet = require("components.dialog.at_user_sheet")
-          AtUserSheet.show({
-            onSelected = function(userId, userName)
-              -- 面板停留期间文本可能已变动，删除前校验抓取的光标仍在界内且指向 @，越界或错位只插入不删
-              if cursor >= 1 and cursor <= editable.length() and editable.charAt(cursor - 1) == 64 then
-                editable.delete(cursor - 1, cursor)
-              end
-              local mentionText = "@" .. userName .. " "
-              local insertPos = inputView.selectionStart
-              if insertPos < 0 then insertPos = editable.length() end
-              -- 区间末端按插入前后的长度差算：昵称含辅助平面字符时 Java 字符数与码点数不等
-              local lenBefore = editable.length()
-              editable.insert(insertPos, mentionText)
-              local insertEndPos = insertPos + (editable.length() - lenBefore)
-              local mention = MentionSpan.new(userId, userName)
-              mention.setSpan(editable, insertPos, insertEndPos, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-              inputView.selection = insertEndPos
-              isAtSheetOpen = false
-            end
-          })
-
-          Helpers.UI.runDelayed(500, function()
-            isAtSheetOpen = false
-          end)
-          return
-        end
-      end
-
-      checkAndConvertUrl(editable)
-    end
-  })
-  inputView.addTextChangedListener(mainWatcher)
-
-  views.at_btn.onClick = function()
-    if isAtSheetOpen then return end
-    isAtSheetOpen = true
-
-    local AtUserSheet = require("components.dialog.at_user_sheet")
-    AtUserSheet.show({
-      onSelected = function(userId, userName)
-        -- 必须为 getEditableText() 不能是 editableText，否则会转换为 string。
+  local function selectUser(cursor)
+    if atSheet then return end
+    atSheet = AtUserSheet.show({
+      onDismiss = function() atSheet = nil end,
+      onSelected = scope:runIfAlive(function(userId, userName)
         local editable = inputView.getEditableText()
+        if cursor and cursor > 0 and cursor <= editable.length() and editable.charAt(cursor - 1) == 64 then
+          editable.delete(cursor - 1, cursor)
+        end
         local insertPos = inputView.selectionStart
         if insertPos < 0 then insertPos = editable.length() end
-
-        local mentionText = "@" .. userName .. " "
-        -- 区间末端按插入前后的长度差算：昵称含辅助平面字符时 Java 字符数与码点数不等
+        -- 插入区间使用 Editable 的 UTF-16 长度差，兼容昵称中的辅助平面字符。
         local lenBefore = editable.length()
-        editable.insert(insertPos, mentionText)
+        editable.insert(insertPos, "@" .. userName .. " ")
         local insertEndPos = insertPos + (editable.length() - lenBefore)
         local mention = MentionSpan.new(userId, userName)
         mention.setSpan(editable, insertPos, insertEndPos, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
         inputView.selection = insertEndPos
-
-        isAtSheetOpen = false
-      end
+      end),
     })
-
-    Helpers.UI.runDelayed(500, function()
-      isAtSheetOpen = false
-    end)
   end
+
+  local mainWatcher = luajava.createProxy(TextWatcher, {
+    beforeTextChanged = function() end,
+    onTextChanged = function() end,
+    afterTextChanged = function(editable)
+      local cursor = inputView.selectionStart
+      if not atSheet and cursor > 0 and editable.charAt(cursor - 1) == 64 then
+        selectUser(cursor)
+        return
+      end
+      checkAndConvertUrl(editable)
+    end,
+  })
+  inputView.addTextChangedListener(mainWatcher)
+  views.at_btn.onClick = function() selectUser() end
 
   -- 按表情名缓存 drawable，缺图记 false；raw=true 不着色，实例可跨 item 复用
   local emojiDrawables = {}
@@ -463,6 +448,7 @@ function M.show(opts)
       end
       if drawable then
         v.emoji_img.imageDrawable = drawable
+        v.emoji_img.contentDescription = item
       end
       holder.itemView.onClick = function()
         -- 必须为 getEditableText() 不能是 editableText，否则会转换为 string。
@@ -491,10 +477,12 @@ function M.show(opts)
 
   views.emoji_panel_btn.onClick = function()
     isEmojiVisible = not isEmojiVisible
+    if isEmojiVisible then
+      activity.getSystemService(Context.INPUT_METHOD_SERVICE).hideSoftInputFromWindow(inputView.windowToken, 0)
+    end
     views.emoji_grid.visibility = isEmojiVisible and View.VISIBLE or View.GONE
   end
 
-  local bottomSheet
   local isSending = false
   views.send_btn.onClick = function()
     -- 在途发送期间忽略点击，避免网络往返内连点 POST 出重复评论
@@ -513,7 +501,7 @@ function M.show(opts)
     end
 
     isSending = true
-    views.send_btn.alpha = 0.4
+    views.send_btn.enabled = false
 
     local postUrl = "https://www.zhihu.com/api/v4/comment_v5/" .. contentType .. "s/" .. contentId .. "/comment"
     local postData = json.encode({
@@ -528,31 +516,40 @@ function M.show(opts)
       unfriendly_check = "strict",
     })
 
-    NetWork.post(postUrl, postData, nil, function(code, content)
+    local onSent = scope:runIfAlive(function(code)
       if code == 200 then
         tip("发送成功")
         if opts.onSuccess then opts.onSuccess() end
         bottomSheet.dismiss()
        else
-        -- 失败后面板仍在，复位发送态让用户重试
         isSending = false
-        views.send_btn.alpha = 1
-        tip("发送失败")
-        if opts.onError then opts.onError("发送失败") end
+        views.send_btn.enabled = true
+        if opts.onError then opts.onError("发送失败") else tip("发送失败") end
       end
     end)
+    if NetWork.post(postUrl, postData, nil, onSent) == false then onSent(-1) end
   end
 
-  bottomSheet = BottomSheetDialog(activity)
   bottomSheet.contentView = root
+  bottomSheet.behavior.skipCollapsed = true
+  bottomSheet.behavior.state = BottomSheetBehavior.STATE_EXPANDED
+  bottomSheet.onDismiss = function()
+    scope:dispose()
+    inputView.removeTextChangedListener(mainWatcher)
+    if atSheet then atSheet.dismiss() end
+    views.emoji_grid.setAdapter(nil)
+    if opts.onDismiss then opts.onDismiss() end
+  end
   bottomSheet.show()
 
-  Helpers.UI.runDelayed(100, function()
+  scope:defer(100, function()
+    if not bottomSheet.isShowing() then return end
+    if not Helpers.UI.isViewAlive(inputView) then return end
     inputView.requestFocus()
     local imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE)
     imm.showSoftInput(inputView, 0)
   end)
-
+  return bottomSheet
 end
 
 return M

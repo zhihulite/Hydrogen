@@ -1,0 +1,3 @@
+版本 0.615：修复卡片标题中的 HTML 显示问题。
+
+说明：本应用的 Gradle versionCode 固定为 1，实际版本以 assets/core/app_info.lua 中的 0.615 为准。

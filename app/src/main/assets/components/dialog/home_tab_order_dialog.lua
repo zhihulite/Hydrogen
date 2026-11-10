@@ -3,11 +3,11 @@
 
 local M = {}
 
+import "android.view.View"
 import "androidx.recyclerview.widget.ItemTouchHelper"
-import "com.google.android.material.dialog.MaterialAlertDialogBuilder"
 
 local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
-local SafeLinearLayoutManager = luajava.bindClass("com.hydrogen.SafeLinearLayoutManager")
+local SafeLinearLayoutManager = luajava.bindClass("io.github.zhihulite.hydrogen.SafeLinearLayoutManager")
 
 local SharedDataKeys = Constants.SharedDataKeys
 
@@ -18,9 +18,8 @@ local LAYOUTS = {
 }
 
 -- HOME_TAB_ORDER 形如 "推荐,热榜,关注,推荐"：逗号分隔的启用 Tab 顺序，末位重复的那项是主页。
--- 列表把「当前」「未开启」两个分组标题行与 Tab 项混排，标题行只有 header 字段、没有 title。
-local function buildPageData()
-  local config = Extensions.Config.getString(SharedDataKeys.HOME_TAB_ORDER)
+-- 列表把「已启用」「未开启」两个分组标题行与 Tab 项混排，标题行只有 header 字段、没有 title。
+local function buildPageData(config)
   local enabledTabs = {}
   for tab in config:gmatch("[^,]+") do
     table.insert(enabledTabs, tab)
@@ -33,7 +32,7 @@ local function buildPageData()
   end
 
   local pageData = {}
-  table.insert(pageData, { header = "当前" })
+  table.insert(pageData, { header = "已启用" })
   for _, item in ipairs(enabledTabs) do
     table.insert(pageData, { title = item, isHome = (item == homeTab) })
   end
@@ -64,55 +63,37 @@ local function saveOrder(pageData)
   return true
 end
 
---- 显示主页 Tab 排序弹窗，确定后写入 HOME_TAB_ORDER 配置
+--- 显示主页 Tab 排序弹窗，保存后写入 HOME_TAB_ORDER 配置
 function M.show()
-  local pageData = buildPageData()
+  local pageData = buildPageData(Extensions.Config.getString(SharedDataKeys.HOME_TAB_ORDER))
   local dialogViews = {}
   local adapter
 
   local function resetToDefault()
-    -- 重置为默认顺序（推荐,热榜,关注 + 主页推荐），原选中项清空
-    local defaultConf = "推荐,热榜,关注,推荐"
     table.clear(pageData)
-    local enabled = {}
-    for tab in defaultConf:gmatch("[^,]+") do
-      table.insert(enabled, tab)
-    end
-    local homeTab = table.remove(enabled)
-
-    table.insert(pageData, { header = "当前" })
-    for _, item in ipairs(enabled) do
-      table.insert(pageData, { title = item, isHome = (item == homeTab) })
-    end
-    table.insert(pageData, { header = "未开启" })
-    local rest = { ["推荐"] = true, ["想法"] = true, ["热榜"] = true, ["关注"] = true }
-    for _, item in ipairs(enabled) do rest[item] = nil end
-    for tab in pairs(rest) do
-      table.insert(pageData, { title = tab, isHome = false })
+    for i, item in ipairs(buildPageData(Constants.defaults[SharedDataKeys.HOME_TAB_ORDER])) do
+      pageData[i] = item
     end
     adapter.notifyDataSetChanged()
-    tip("已恢复默认，确定后生效")
+    tip("已恢复默认，保存后生效")
   end
 
-  local dialog = MaterialAlertDialogBuilder(activity)
-  .setTitle("主页Tab排序")
-  .setView(loadlayout(LAYOUTS.dialog, dialogViews))
-  .setPositiveButton("确定", nil)
-  .setNegativeButton("取消", nil)
-  .setNeutralButton("恢复默认", nil)
-  .show()
-
-  -- 点确定/恢复默认不自动关窗：操作结果留在弹窗里继续调整，
-  -- 确定在校验失败（需至少两页且选主页）时不丢用户已排好的顺序；取消才 dismiss
-  dialog.getButton(dialog.BUTTON_POSITIVE).onClick = function()
-    if saveOrder(pageData) then dialog.dismiss() end
-  end
-  dialog.getButton(dialog.BUTTON_NEUTRAL).onClick = function()
-    resetToDefault()
-  end
-  dialog.getButton(dialog.BUTTON_NEGATIVE).onClick = function()
-    dialog.dismiss()
-  end
+  -- 校验失败时保留已排好的顺序。
+  Helpers.MaterialDialog.show({
+    title = "主页栏目顺序",
+    view = loadlayout(LAYOUTS.dialog, dialogViews),
+    positiveText = "保存",
+    onPositive = function()
+      if saveOrder(pageData) then return true end
+      return false
+    end,
+    negativeText = "取消",
+    neutralText = "恢复默认",
+    onNeutral = function()
+      resetToDefault()
+      return false
+    end,
+  })
 
   adapter = SimpleRecyclerAdapter.new({
     items = pageData,
@@ -132,10 +113,17 @@ function M.show()
        else
         views.title.text = item.title
         views.radio.checked = item.isHome
+        views.subtitle.visibility = item.isHome and View.VISIBLE or View.GONE
         -- 单选主页：点中项与原选中项各自局部刷新，位置按 holder 的实时下标取
         views.itemRoot.onClick = function()
           local currentPos = holder.getAdapterPosition()
           if currentPos == -1 then return end
+          for i = 1, currentPos do
+            if pageData[i].header == "未开启" then
+              tip("请先将栏目拖到已启用分组")
+              return
+            end
+          end
 
           local currentHomeIndex = nil
           for i, v in ipairs(pageData) do
@@ -159,10 +147,10 @@ function M.show()
   })
 
   local dragCallback = luajava.override(ItemTouchHelper.Callback, {
-    -- 只有位置 0（「当前」标题）不可拖也不可落：其余行（含「未开启」标题）任意拖动换位
+    -- 拖过「未开启」标题可在两组之间移动栏目。
     getMovementFlags = function(super, recyclerView, viewHolder)
       local pos = viewHolder.adapterPosition
-      if pos <= 0 then return int(0) end
+      if pos <= 0 or pageData[pos + 1].header then return int(0) end
       return int(ItemTouchHelper.Callback.makeMovementFlags(ItemTouchHelper.UP | ItemTouchHelper.DOWN, 0))
     end,
     canDropOver = function(super, recyclerView, current, target)
@@ -171,10 +159,20 @@ function M.show()
     onMove = function(super, recyclerView, viewHolder, target)
       local from = viewHolder.adapterPosition + 1
       local to = target.adapterPosition + 1
-      if from == to or to == 1 then return false end
+      if from == to or from <= 1 or to <= 1 then return false end
 
-      pageData[from], pageData[to] = pageData[to], pageData[from]
+      local moved = table.remove(pageData, from)
+      table.insert(pageData, to, moved)
       adapter.notifyItemMoved(from - 1, to - 1)
+      if moved.isHome and from < to then
+        for i = from, to - 1 do
+          if pageData[i].header == "未开启" then
+            moved.isHome = false
+            adapter.notifyItemChanged(to - 1)
+            break
+          end
+        end
+      end
       return true
     end,
   })

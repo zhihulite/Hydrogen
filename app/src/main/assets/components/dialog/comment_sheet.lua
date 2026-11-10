@@ -4,7 +4,9 @@
 local M = {}
 
 import "com.google.android.material.bottomsheet.BottomSheetDialog"
-import "android.view.View"
+import "com.google.android.material.bottomsheet.BottomSheetBehavior"
+import "com.google.android.material.divider.MaterialDividerItemDecoration"
+import "androidx.recyclerview.widget.RecyclerView"
 import "androidx.appcompat.widget.PopupMenu"
 
 local CommentModel = require("models.content.comment_model")
@@ -16,11 +18,8 @@ function M:initListView()
   local isSubComment = self.parentContentType
   and self.parentContentType ~= self.contentType
 
-  local menuItems = isSubComment and {
-    { title = "刷新", click = function() self.model:refresh() end }
-    } or {
-    { id = "sort_score", title = "默认", click = function() self:changeSortOrder("score") end },
-    { id = "sort_ts", title = "最新", click = function() self:changeSortOrder("ts") end },
+  self.isSubComment = isSubComment
+  local menuItems = {
     { title = "刷新", click = function() self.model:refresh() end },
   }
 
@@ -33,7 +32,13 @@ function M:initListView()
   })
 
   model:setupSingle(views.recycler_view)
-  model:ensureLoaded()
+
+  -- 评论项之间的横向分割线：M3 材质，左右留白，最后一项不画
+  local divider = MaterialDividerItemDecoration(activity, RecyclerView.VERTICAL)
+  divider.dividerInsetStart = dp2px(24)
+  divider.dividerInsetEnd = dp2px(24)
+  divider.lastItemDecorated = false
+  views.recycler_view.addItemDecoration(divider)
 
   model:addListener("commentClick", function(item, position)
     self:onCommentClick(item)
@@ -44,10 +49,12 @@ function M:initListView()
   end)
 
   model:addListener("moreCommentsClick", function(parentId)
-    M.show({
+    self.child = M.show({
       contentId = parentId,
       contentType = "comment",
-      parentContentType = self.model.parentContentType or self.contentType
+      parentContentType = self.model.parentContentType or self.contentType,
+      rootId = self.rootId,
+      onDismiss = function() self.child = nil end,
     })
   end)
 
@@ -55,21 +62,35 @@ function M:initListView()
     self.totalCount = count
     self:updateHeader()
   end)
+  model:ensureLoaded()
 end
 
 function M:setupEvents()
   local views = self.sheetViews
 
-  -- 点击卡片打开评论编辑器
   views.bottom_card.onClick = function()
     self:openCommentEditor()
   end
+
+  -- 排序 chip：子评论没有排序切换，隐藏整行
+  if self.isSubComment then
+    views.sort_chips.visibility = 8
+    return
+  end
+  local score, ts = views.sort_score, views.sort_ts
+  local function sync()
+    score.checked = self.currentOrder ~= "ts"
+    ts.checked = self.currentOrder == "ts"
+  end
+  score.onClick = function() self:changeSortOrder("score") sync() end
+  ts.onClick = function() self:changeSortOrder("ts") sync() end
+  sync()
 end
 
 function M:openCommentEditor()
   if not Extensions.Account.isLoggedIn() then
     tip("请登录后使用")
-    Router.go("login")
+    Router.go(Routes.login)
     return
   end
 
@@ -77,26 +98,30 @@ function M:openCommentEditor()
 end
 
 function M:changeSortOrder(orderBy)
-  if self.currentOrder == orderBy then return end
+  -- 重复点击当前排序时刷新列表，让 chip 始终有反馈
+  if self.currentOrder == orderBy then
+    self.model:refresh()
+    return
+  end
   self.currentOrder = orderBy
   self.model:setOrderBy(orderBy)
 end
 
 function M:updateHeader()
-  -- 设置子标题
-  self.sheetViews.toolbar.subtitle = string.format("共%d条", self.totalCount)
+  local format = self.isSubComment and "%d 条回复" or "%d 条评论"
+  self.sheetViews.toolbar.title = string.format(format, self.totalCount)
 end
 
 function M:onCommentClick(item)
   -- item.title 是带「作者」标签与被回复人的展示串，编辑器 placeholder 只要纯昵称
-  self:showReplyEditor(item.id, item.author and item.author.name or item.title)
+  self:showReplyEditor(item.id, item.author and item.author.name or item.title, nil, item.content)
 end
 
 --- 打开评论编辑器
 --- @param commentId string|nil 被回复的评论 ID，nil 表示发表新评论
 --- @param authorName string|nil 被回复人昵称，用于编辑器 placeholder
 --- @param errorTip string|nil 失败提示兜底文案
-function M:showReplyEditor(commentId, authorName, errorTip)
+function M:showReplyEditor(commentId, authorName, errorTip, replyContent)
   if not Extensions.Account.isLoggedIn() then
     tip("请登录后使用")
     return
@@ -104,19 +129,15 @@ function M:showReplyEditor(commentId, authorName, errorTip)
 
   local CommentEditorSheet = require("components.dialog.comment_editor_sheet")
 
-  CommentEditorSheet.show({
+  self.editor = CommentEditorSheet.show({
     contentType = self.parentContentType or self.contentType, -- 父内容类型（来自 M.show 时传入的 parentContentType）
-    contentId = self.contentId,
-    replyId = commentId,
+    contentId = self.rootId,
+    replyId = commentId or (self.isSubComment and self.contentId or nil),
+    replyContent = replyContent,
+    onDismiss = function() self.editor = nil end,
     authorName = authorName,
-    onSuccess = function()
-      -- 面板可能已被 close 销毁，此处回调不经 Model 的 runIfAlive
-      if self.model then self.model:refresh() end
-      if commentId then tip("回复成功") end
-    end,
-    onError = function(err)
-      tip(err or errorTip or "回复失败")
-    end
+    onSuccess = self.model:runIfAlive(function() self.model:refresh() end),
+    onError = self.model:runIfAlive(function(err) tip(err or errorTip or "回复失败") end),
   })
 end
 
@@ -125,9 +146,9 @@ function M:showCommentMenu(item, anchorView)
     { title = "分享", onClick = function() Helpers.UI.shareText(item.content and item.content.toString() or "") end },
     { title = "复制", onClick = function() Helpers.UI.copyText(item.content and item.content.toString() or "") tip("复制成功") end },
     { title = item.isDisliked and "取消踩" or "踩评论", onClick = function() self:handleDislike(item) end },
-    { title = "举报", onClick = function() Router.go("report", { id = item.id, type="comment" }) end },
+    { title = "举报", onClick = function() Router.go(Routes.report, { id = item.id, type="comment" }) end },
     { title = "屏蔽用户", onClick = function() self:handleBlockUser(item.authorId) end },
-    { title = "查看主页", onClick = function() Router.go("people", { id = item.authorId, data = item.author }) end },
+    { title = "查看主页", onClick = function() Router.go(Routes.people, { id = item.authorId, data = item.author }) end },
   }
 
   if item.isAuthor then
@@ -139,14 +160,11 @@ function M:showCommentMenu(item, anchorView)
     })
   end
 
-  self:showCommentMenuPopup(item, menuItems, anchorView)
+  self:showCommentMenuPopup(menuItems, anchorView)
 end
 
 function M:handleDeleteComment(item)
-  MaterialAlertDialogBuilder(activity)
-  .setTitle("提示")
-  .setMessage("确定删除这条评论吗？")
-  .setPositiveButton("确定", function()
+  self.confirmDialog = Helpers.MaterialDialog.confirm("确定删除这条评论吗？", self.model:runIfAlive(function()
     self.model:deleteComment(item.id, function(success)
       if success then
         tip("删除成功")
@@ -155,12 +173,10 @@ function M:handleDeleteComment(item)
         tip("删除失败")
       end
     end)
-  end)
-  .setNegativeButton("取消", nil)
-  .show()
+  end), nil, "提示").dialog
 end
 
-function M:showCommentMenuPopup(item, menuItems, anchorView)
+function M:showCommentMenuPopup(menuItems, anchorView)
   local popup = PopupMenu(activity, anchorView or self.sheetViews.toolbar)
   for _, m in ipairs(menuItems) do popup.menu.add(m.title) end
   popup.onMenuItemClick = function(menuItem)
@@ -172,6 +188,8 @@ function M:showCommentMenuPopup(item, menuItems, anchorView)
     end
     return false
   end
+  self.popup = popup
+  popup.onDismiss = function() self.popup = nil end
   popup.show()
 end
 
@@ -184,19 +202,23 @@ function M:handleDislike(item)
 end
 
 function M:handleBlockUser(userId)
-  MaterialAlertDialogBuilder(activity)
-  .setTitle("提示")
-  .setMessage("确定拉黑该用户吗？")
-  .setPositiveButton("确定", function()
+  self.confirmDialog = Helpers.MaterialDialog.confirm("确定拉黑该用户吗？", self.model:runIfAlive(function()
     self.model:post("https://api.zhihu.com/settings/blocked_users", "people_id=" .. userId, nil, function(success)
       if success then tip("已拉黑") end
     end)
-  end)
-  .setNegativeButton("取消", nil)
-  .show()
+  end), nil, "提示").dialog
 end
 
 function M:close()
+  if self.bottomSheet and self.bottomSheet.isShowing() then
+    self.bottomSheet.dismiss()
+    return
+  end
+  if self.child then self.child:close() end
+  if self.editor then self.editor.dismiss() end
+  if self.popup then self.popup.dismiss() end
+  if self.confirmDialog then self.confirmDialog.dismiss() end
+  self.child, self.editor, self.popup, self.confirmDialog = nil, nil, nil, nil
   if self.model then
     self.model:destroy()
     self.model = nil
@@ -210,6 +232,7 @@ function M.show(options)
 
   local self = {
     contentId = tostring(options.contentId or ""),
+    rootId = tostring(options.rootId or options.contentId or ""),
     contentType = options.contentType,
     parentContentType = options.parentContentType
   }
@@ -228,16 +251,15 @@ function M.show(options)
   self.bottomSheet = BottomSheetDialog(activity)
   self.bottomSheet.contentView = sheetView
 
-  local behavior = self.bottomSheet.behavior
-  behavior.skipCollapsed = true
-
   -- 面板关闭时销毁 Model：destroy 沿类链上溯销毁 pageTool，飞行中的网络回调
   -- 才会被 runIfAlive 拦下，同时清空监听器与 Java 视图引用
   self.bottomSheet.onDismiss = function()
     self:close()
+    if options.onDismiss then options.onDismiss() end
   end
 
   self.bottomSheet.show()
+  Helpers.BottomDialog.expandFullScreen(self.bottomSheet)
 
   return self
 end

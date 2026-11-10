@@ -1,9 +1,4 @@
 -- layout/pages/home/page_follow.lua
--- 关注页面布局（TabLayout + ViewPager）
+-- 我的关注分类列表
 
-local L = Helpers.Layout
-
-return L.pagerPage({
-  tabId = "tab_layout",
-  pagerId = "view_pager",
-})
+return Helpers.Layout.pagerPage({ tabHeight = "48dp" })

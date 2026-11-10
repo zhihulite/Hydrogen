@@ -4,12 +4,14 @@
 import "androidx.appcompat.widget.LinearLayoutCompat"
 import "androidx.recyclerview.widget.RecyclerView"
 import "com.google.android.material.appbar.MaterialToolbar"
-import "android.view.View"
+import "com.google.android.material.card.MaterialCardView"
+import "androidx.appcompat.widget.AppCompatImageView"
 import "android.content.res.ColorStateList"
+import "android.view.View"
 
 local L = Helpers.Layout
-
 local colors = AppTheme.colors
+local style = AppCardStyle.setting
 
 return {
   LinearLayoutCompat,
@@ -18,44 +20,79 @@ return {
   orientation = "vertical",
   id = "main_container",
   backgroundColor = colors.background,
-  clipToPadding=false,
+  focusableInTouchMode = true,
+  clipToPadding = false,
   {
     MaterialToolbar,
     id = "toolbar",
     layout_width = "fill",
     layout_height = "wrap",
+    navigationContentDescription = "返回",
   },
   {
-    LinearLayoutCompat,
+    MaterialCardView,
     id = "search_container",
     layout_width = "fill",
     layout_height = "wrap",
-    orientation = "horizontal",
-    gravity = "center_vertical",
-    visibility = View.GONE,
-    layout_marginLeft = AppSpacing.md,
-    layout_marginRight = AppSpacing.md,
+    layout_marginStart = style.marginLeft,
+    layout_marginEnd = style.marginRight,
     layout_marginBottom = AppSpacing.sm,
-    L.edit("search_input", AppTextStyle.bodyMedium, "搜索设置项", {
-      layout_width = 0,
-      layout_weight = 1,
-      layout_height = "wrap_content",
-    }),
+    radius = "28dp",
+    strokeWidth = 0,
+    cardElevation = 0,
+    cardBackgroundColor = colors.surfaceContainerHigh,
     {
-      Helpers.MaterialWidgets.IconButton_ExtraSmall,
-      id = "search_clear_btn",
-      layout_width = "wrap_content",
-      layout_height = "wrap_content",
-      icon = Helpers.Static.materialDrawable("twotone_close", 24, true),
-      iconTint = ColorStateList.valueOf(colors.primary),
-      clickable = true,
+      LinearLayoutCompat,
+      layout_width = "fill",
+      layout_height = "wrap",
+      orientation = "horizontal",
+      gravity = "center_vertical",
+      paddingStart = style.innerPaddingLeft,
+      paddingEnd = AppSpacing.sm,
+      minHeight = "56dp",
+      {
+        AppCompatImageView,
+        layout_width = "24dp",
+        layout_height = "24dp",
+        layout_marginEnd = AppSpacing.md,
+        imageBitmap = Helpers.Static.materialIcon("twotone_search"),
+        colorFilter = colors.onSurfaceVariant,
+        importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO,
+      },
+      L.edit("search_input", AppTextStyle.bodyLarge, "搜索设置项", {
+        layout_width = 0,
+        layout_weight = 1,
+        layout_height = "wrap",
+        minHeight = "48dp",
+        backgroundColor = 0,
+        hintTextColor = colors.onSurfaceVariant,
+        singleLine = true,
+      }),
+      {
+        Helpers.MaterialWidgets.IconButton_Small,
+        id = "search_clear_btn",
+        visibility = View.GONE,
+        layout_width = "48dp",
+        layout_height = "48dp",
+        icon = Helpers.Static.materialDrawable("twotone_close", 24, true),
+        iconTint = ColorStateList.valueOf(colors.primary),
+        contentDescription = "清空搜索内容",
+      },
     },
   },
   {
     RecyclerView,
     id = "recycler_view",
     layout_width = "fill",
-    layout_height = "fill",
+    layout_height = 0,
+    layout_weight = 1,
     clipToPadding = false,
-  }
+  },
+  L.emptyState({
+    id = "empty_view",
+    icon = Helpers.Static.materialIcon("twotone_search"),
+    iconTint = colors.onSurfaceVariant,
+    title = "未找到设置项",
+    subtitle = "换个关键词试试",
+  }),
 }

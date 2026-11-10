@@ -16,6 +16,8 @@ import "android.view.KeyEvent"
 import "com.norman.webviewup.lib.WebViewUpgrade"
 import "com.norman.webviewup.lib.source.UpgradePackageSource"
 
+local SCRIM_COLOR = 0x99000000
+
 local BaseActivity = require("pages.base.base_activity")
 
 local MainActivity = Extensions.Class(BaseActivity, { "main" })
@@ -90,11 +92,29 @@ function MainActivity:setupSmartNoImage()
   end
 end
 
+function MainActivity:showMaintenanceNotice()
+  local key = Constants.SharedDataKeys.MAINTENANCE_NOTICE_SHOWN
+  if not Extensions.Config.getBool(key) then
+    Helpers.MaterialDialog.show({
+      title = "维护状态提示",
+      message = "由于相关原因，Hydrogen 项目维护已延缓，更新可能较慢。\n\n推荐使用同类优秀项目：Zhihu++。",
+      cancelable = false,
+      positiveText = "我知道了",
+      neutralText = "查看 Zhihu++",
+      onNeutral = self:runIfAlive(function()
+        Helpers.UI.openUrl("https://github.com/zly2006/zhihu-plus-plus")
+      end),
+    })
+    Extensions.Config.set(key, true)
+  end
+end
+
 function MainActivity:onCreate(params)
   params = params or {}
   self.startupIntentDataUrl = params.intentDataUrl
   self:setupWebViewSwitch()
   self:setupSmartNoImage()
+  self:showMaintenanceNotice()
   self:setupFragmentLoader()
   self:setupVolumeController()
   if Extensions.Config.getBool(Constants.SharedDataKeys.AUTO_CLEAN_CACHE) then
@@ -201,7 +221,14 @@ function MainActivity:setupFragmentLoader()
       self:setupDefaultTransition(fragment, fragmentModule)
     end
 
-    -- 可能需要 replace 才生效
+    -- noBackStack 页面（主页等）重复入栈无意义：移除同容器中同名旧实例，避免叠加
+    if data.noBackStack then
+      local old = activity.supportFragmentManager.findFragmentById(targetContainer.id)
+      if old and old.tag == data.name then
+        transaction.remove(old)
+      end
+    end
+
     transaction.add(targetContainer.id, fragment, data.name)
     if not data.noBackStack then
       transaction.addToBackStack(data.name)
@@ -253,7 +280,7 @@ function MainActivity:setupEnterTransition(fragment, container, sharedView)
   local containerTransform = MaterialContainerTransform(activity, true)
   .setStartView(sharedView)
   .setPathMotion(MaterialArcMotion())
-  .setScrimColor(0x99000000)
+  .setScrimColor(SCRIM_COLOR)
 
 
   local axisForward = MaterialSharedAxis(MaterialSharedAxis.Z, true)
@@ -275,7 +302,7 @@ function MainActivity:setupReturnTransition(fragment, container, sharedView)
   .setStartView(container)
   .setEndView(sharedView)
   .setPathMotion(MaterialArcMotion())
-  .setScrimColor(0x99000000)
+  .setScrimColor(SCRIM_COLOR)
   .addTarget(sharedView)
 
   local axisBackward = MaterialSharedAxis(MaterialSharedAxis.Z, false)
@@ -303,15 +330,15 @@ function MainActivity:initViews()
   self.rightContainer.id = View.generateViewId()
 
   self:updateParallelWorld()
-  Router.go("home", nil, { noBackStack = true })
+  Router.go(Routes.home, nil, { noBackStack = true })
 
   -- Fragment 容器与主页已提交后再处理冷启动深链，避免启动参数定时器早于 build()。
   local intentDataUrl = self.startupIntentDataUrl
   self.startupIntentDataUrl = nil
   if intentDataUrl then
-    Helpers.UI.runDelayed(500, self:runIfAlive(function()
+    self:later(500, function()
       self:openExternalUrl(intentDataUrl)
-    end))
+    end)
   end
 
   self:setupTalkBack()
@@ -329,19 +356,19 @@ function MainActivity:updateParallelWorld()
 
   -- 延迟执行，等布局完成
   local decorView = activity.window.decorView
-  decorView.postDelayed(self:runIfAlive(function()
+  self:later(50, function()
     local screenWidth = decorView.width
 
     -- 获取 DecorView 的左右 padding
-    local paddingLeft = decorView.paddingLeft
-    local paddingRight = decorView.paddingRight
+    local paddingStart = decorView.paddingLeft
+    local paddingEnd = decorView.paddingRight
 
     local leftLp = self.leftContainer.layoutParams
     local rightLp = self.rightContainer.layoutParams
 
     if self.isParallelWorld then
       -- 并排模式：各占一半，减去 padding
-      local halfWidth = (screenWidth - paddingLeft - paddingRight) / 2
+      local halfWidth = (screenWidth - paddingStart - paddingEnd) / 2
       leftLp.width = halfWidth
       rightLp.width = halfWidth
       self.rightContainer.visibility = View.VISIBLE
@@ -360,7 +387,7 @@ function MainActivity:updateParallelWorld()
 
     self.leftContainer.layoutParams = leftLp
     self.rightContainer.layoutParams = rightLp
-  end), 50)
+  end)
 end
 
 function MainActivity:onConfigurationChanged(newConfig)
@@ -446,7 +473,7 @@ function MainActivity:openExternalUrl(url)
   host = host:match("^[^@]+@(.+)") or host -- 去掉 userinfo 部分
   host = host:match("^[^:]+") -- 去掉端口
   if host == "zhihu.com" or host:match("%.zhihu%.com$") then
-    Router.go("browser", { url = url })
+    Router.go(Routes.browser, { url = url })
    else
     Helpers.UI.openUrl(url)
   end

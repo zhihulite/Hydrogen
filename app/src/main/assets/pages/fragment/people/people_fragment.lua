@@ -4,7 +4,6 @@
 import "com.google.android.material.tabs.TabLayout"
 import "android.view.View"
 import "androidx.appcompat.widget.PopupMenu"
-import "com.google.android.material.dialog.MaterialAlertDialogBuilder"
 
 local BaseFragment = require("pages.base.base_fragment")
 local PeopleModel = require("models.user.people_model")
@@ -26,14 +25,14 @@ function PeopleFragment:onCreate(params)
   self.userId = params.id
   self.peopleModel = PeopleModel(self.userId)
 
-  self.peopleModel:addListener("userInfoChanged", function(data)
+  self.peopleModel:addListener("userInfoChanged", self:runIfAlive(function(data)
     self.isFollowing = data and data.isFollowing or false
     self:updateUserInfo(data)
     self:setupActionButtons(data)
     if self.blockMenuItem then
       self.blockMenuItem.title = data and data.isBlocking and "取消拉黑" or "拉黑"
     end
-  end)
+  end))
 end
 
 function PeopleFragment:onDestroy()
@@ -68,7 +67,12 @@ function PeopleFragment:initViews()
 
   -- 设置 toolbar，并捕获拉黑菜单项用于同步标题
   local menuIdMap = Helpers.UI.setupToolbar(views.toolbar, {
+    title = "个人主页",
     menu = {
+      { id = "more", title = "更多内容", click = function()
+        Router.go(Routes.people_more, { id = self.userId, title = "更多内容" })
+      end },
+      { id = "reload", title = "刷新资料", click = function() self:loadUserInfo() end },
       { id = "share", title = "分享", click = function() self:shareUser() end },
       { id = "copy", title = "复制链接", click = function() self:copyUserLink() end },
       { id = "search_content", title = "搜索内容", click = function() self:showSearchContentDialog() end },
@@ -78,18 +82,41 @@ function PeopleFragment:initViews()
   })
   self.blockMenuItem = menuIdMap and menuIdMap.block
 
+  views.profile_retry.onClick = self:runIfAlive(function() self:loadUserInfo() end)
   self:loadUserInfo()
   self:loadTabsAndInitPager()
 end
 
 function PeopleFragment:loadUserInfo()
-  self.peopleModel:loadUserInfo()
+  local views = self.views
+  views.profile_retry.visibility = View.GONE
+  if not self.currentUserData then
+    views.user_name.text = "加载中"
+    views.user_signature.text = ""
+    views.avatar.visibility = View.VISIBLE
+  end
+  self.peopleModel:loadUserInfo(self:runIfAlive(function(success, _, reason)
+    if not success then
+      if self.currentUserData then
+        tip("资料刷新失败")
+        return
+      end
+      views.avatar.visibility = View.GONE
+      views.profile_stats.visibility = View.GONE
+      views.user_name.text = "资料加载失败"
+      views.user_signature.text = reason or "请稍后重试"
+      views.profile_retry.visibility = View.VISIBLE
+    end
+  end))
 end
 
 function PeopleFragment:updateUserInfo(data)
   local views = self.views
   if not data then return end
   self.currentUserData = data
+  views.profile_stats.visibility = View.VISIBLE
+  views.avatar.visibility = View.VISIBLE
+  views.profile_retry.visibility = View.GONE
 
   if views.user_name then views.user_name.text = data.name or "" end
   if views.user_signature then
@@ -97,41 +124,35 @@ function PeopleFragment:updateUserInfo(data)
     views.user_signature.text = sig ~= "" and sig or "暂无签名"
   end
   if views.avatar then Helpers.Image.load(views.avatar, data.avatarUrl) end
-  if views.voteup_count then views.voteup_count.text = Helpers.UI.formatNumber(data.voteupCount) .. " 获赞" end
-  if views.fans_count then views.fans_count.text = Helpers.UI.formatNumber(data.followerCount) .. " 粉丝" end
-  if views.follow_count then views.follow_count.text = Helpers.UI.formatNumber(data.followingCount) .. " 关注" end
-  if views.toolbar then views.toolbar.title = data.name or "用户详情" end
+  views.voteup_count.text = Helpers.UI.formatNumber(data.voteupCount)
+  views.fans_count.text = Helpers.UI.formatNumber(data.followerCount)
+  views.follow_count.text = Helpers.UI.formatNumber(data.followingCount)
 end
 
 function PeopleFragment:setupActionButtons(data)
   local views = self.views
-  local currentUserId = Extensions.Account.getUserId()
-
-  -- self.userId 来自路由参数，可能是 url_token；data.id 是接口归一化后的数字 id，
-  -- 与登录时存入 USER_ID 的值同源，同为 string
-  if data and currentUserId == data.id then
-    if views.follow_btn then views.follow_btn.visibility = View.GONE end
-    if views.message_btn then views.message_btn.visibility = View.GONE end
+  local isSelf = Extensions.Account.getUserId() == data.id
+  views.action_buttons.visibility = isSelf and View.GONE or View.VISIBLE
+  views.follow_btn.text = self.isFollowing and "已关注" or "关注"
+  if self.isFollowing then
+    views.follow_btn.icon = nil
+   else
+    views.follow_btn.icon = Helpers.Static.materialDrawable("twotone_add", 20, true)
   end
-
-  if views.action_buttons then views.action_buttons.visibility = View.VISIBLE end
-
-  if views.follow_btn then
-    views.follow_btn.text = self.isFollowing and "已关注" or "关注"
-    views.follow_btn.onClick = function() self:onFollowClick() end
-  end
-  if views.message_btn then views.message_btn.onClick = function() self:onMessageClick() end end
-  if views.fans_card then views.fans_card.onClick = function() self:onFansClick() end end
-  if views.follow_card then views.follow_card.onClick = function() self:onFollowListClick() end end
+  views.follow_btn.onClick = function() self:onFollowClick() end
+  views.message_btn.onClick = function() self:onMessageClick() end
+  views.fans_card.onClick = function() self:onFansClick() end
+  views.follow_card.onClick = function() self:onFollowListClick() end
 end
 
 function PeopleFragment:loadTabsAndInitPager()
-  self.peopleModel:loadTabs(function()
+  self.peopleModel:loadTabs(self:runIfAlive(function()
     local viewPager = self.views.view_pager
     local tabLayout = self.views.tab_layout
     if not viewPager or not tabLayout then return end
 
     self.peopleModel:setupTabs(viewPager, tabLayout)
+    self:addSortBarToAnswerTab()
     self.peopleModel:ensureLoaded()
 
     -- 重新收集所有 RecyclerView（因为 tabs 加载完成后才会创建）
@@ -142,9 +163,7 @@ function PeopleFragment:loadTabsAndInitPager()
         bottom = bottomViews
       })
     end
-
-    self:addSortBarToAnswerTab()
-  end)
+  end))
 end
 
 function PeopleFragment:addSortBarToAnswerTab()
@@ -167,7 +186,7 @@ function PeopleFragment:addSortBarToAnswerTab()
   local sortBar = loadlayout(Layouts.pages.people.sort_bar, self.sortViews)
 
   -- 设置当前排序名称
-  self.sortViews.sort_name.text = self.peopleModel:getCurrentSortName()
+  self.sortViews.sort_btn.text = self.peopleModel:getCurrentSortName()
 
   -- 点击排序按钮显示选项菜单
   self.sortViews.sort_btn.onClick = function()
@@ -192,7 +211,7 @@ function PeopleFragment:showSortMenu()
   popup.onMenuItemClick = function(menuItem)
     local itemId = menuItem.itemId
     if itemId ~= currentIndex then
-      self.sortViews.sort_name.text = options[itemId].name
+      self.sortViews.sort_btn.text = options[itemId].name
       self.peopleModel:setSort(itemId, function(success)
         if success then
           tip("已切换到: " .. options[itemId].name)
@@ -207,51 +226,46 @@ end
 function PeopleFragment:onFollowClick()
   if not Extensions.Account.isLoggedIn() then
     tip("请登录后使用")
-    Router.go("login")
+    Router.go(Routes.login)
     return
   end
 
   local btn = self.views.follow_btn
-
-  if self.isFollowing then
-    self.peopleModel:unfollow(function(success)
-      if success then
-        self.isFollowing = false
-        btn.text = "关注"
-        tip("已取消关注")
-      end
-    end)
-   else
-    self.peopleModel:follow(function(success)
-      if success then
-        self.isFollowing = true
-        btn.text = "已关注"
-        tip("关注成功")
-      end
-    end)
-  end
+  btn.enabled = false
+  local action = self.isFollowing and "unfollow" or "follow"
+  self.peopleModel[action](self.peopleModel, self:runIfAlive(function(success)
+    btn.enabled = true
+    if not success then
+      tip("操作失败，请重试")
+      return
+    end
+    self.isFollowing = self.currentUserData.isFollowing
+    self.views.fans_count.text = Helpers.UI.formatNumber(self.currentUserData.followerCount)
+    self:setupActionButtons(self.currentUserData)
+    tip(self.isFollowing and "关注成功" or "已取消关注")
+  end))
 end
 
 function PeopleFragment:onMessageClick()
   if not Extensions.Account.isLoggedIn() then
     tip("请登录后使用")
-    Router.go("login")
+    Router.go(Routes.login)
     return
   end
-  Router.go("browser", { url = "https://www.zhihu.com/messages/" .. self.userId })
+  Router.go(Routes.browser, { url = "https://www.zhihu.com/messages/" .. self.userId })
 end
 
 function PeopleFragment:onFansClick()
-  Router.go("people_list", {
-    id = self.userId,
+  Router.go(Routes.people_list, {
+    id = self.currentUserData.id,
     type = "followers",
     title = (self.currentUserData and self.currentUserData.name or "用户") .. " 的粉丝"
   })
 end
 
 function PeopleFragment:onFollowListClick()
-  Router.go("people_list", {
-    id = self.userId,
+  Router.go(Routes.people_list, {
+    id = self.currentUserData.id,
     type = "followees",
     title = (self.currentUserData and self.currentUserData.name or "用户") .. " 的关注"
   })
@@ -268,25 +282,26 @@ end
 
 function PeopleFragment:showSearchContentDialog()
   local views = {}
-  MaterialAlertDialogBuilder(activity)
-  .setTitle("搜索用户创作内容")
-  .setView(loadlayout(Layouts.common.search_input, views))
-  .setPositiveButton("搜索", function()
-    local keyword = views.edit.text
-    if keyword ~= "" then
-      Router.go("search_result", {
-        keyword = keyword,
-        scope = "people",
-        extraId = self.userId
-      })
-    end
-  end)
-  .setNegativeButton("取消", nil)
-  .show()
+  Helpers.MaterialDialog.show({
+    title = "搜索用户创作内容",
+    view = loadlayout(Layouts.common.search_input, views),
+    positiveText = "搜索",
+    onPositive = function()
+      local keyword = tostring(views.edit.text):match("^%s*(.-)%s*$")
+      if keyword ~= "" then
+        Router.go(Routes.search_result, {
+          keyword = keyword,
+          scope = "people",
+          extraId = self.currentUserData and self.currentUserData.id or self.userId
+        })
+      end
+    end,
+    negativeText = "取消",
+  })
 end
 
 function PeopleFragment:reportUser()
-  Router.go("report", { id = self.userId, type="member" })
+  Router.go(Routes.report, { id = self.userId, type="member" })
 end
 
 function PeopleFragment:blockUser(menuItem)
@@ -296,32 +311,32 @@ function PeopleFragment:blockUser(menuItem)
   local title = isBlocking and "取消拉黑" or "拉黑用户"
   local message = isBlocking and "确定要取消拉黑该用户吗？" or "确定要拉黑该用户吗？"
 
-  MaterialAlertDialogBuilder(activity)
-  .setTitle(title)
-  .setMessage(message)
-  .setPositiveButton("确定", function()
-    local callback = function(success)
-      if success then
-        if isBlocking then
-          tip("已取消拉黑")
-          self.currentUserData.isBlocking = false
-          menuItem.title = "拉黑"
+  Helpers.MaterialDialog.show({
+    title = title,
+    message = message,
+    onPositive = function()
+      local callback = self:runIfAlive(function(success)
+        if success then
+          if isBlocking then
+            tip("已取消拉黑")
+            self.currentUserData.isBlocking = false
+            menuItem.title = "拉黑"
          else
-          tip("已拉黑")
-          self.currentUserData.isBlocking = true
-          menuItem.title = "取消拉黑"
+            tip("已拉黑")
+            self.currentUserData.isBlocking = true
+            menuItem.title = "取消拉黑"
+          end
         end
-      end
-    end
+      end)
 
-    if isBlocking then
-      self.peopleModel:unblock(callback)
+      if isBlocking then
+        self.peopleModel:unblock(callback)
      else
-      self.peopleModel:block(callback)
-    end
-  end)
-  .setNegativeButton("取消", nil)
-  .show()
+        self.peopleModel:block(callback)
+      end
+    end,
+    negativeText = "取消",
+  })
 end
 
 return PeopleFragment

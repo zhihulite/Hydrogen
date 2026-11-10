@@ -1,11 +1,11 @@
 -- pages/fragment/open_source/open_source_fragment.lua
 -- 开源许可页面 Fragment
 
-import "android.content.Intent"
+import "android.view.View"
 
 local BaseFragment = require("pages.base.base_fragment")
 local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
-local SafeLinearLayoutManager = luajava.bindClass("com.hydrogen.SafeLinearLayoutManager")
+local SafeLinearLayoutManager = luajava.bindClass("io.github.zhihulite.hydrogen.SafeLinearLayoutManager")
 
 local OpenSourceFragment = Extensions.Class(BaseFragment)
 
@@ -30,7 +30,8 @@ local licenses = {
 
 function OpenSourceFragment:ctor()
   self.adapter = nil
-  self.items = licenses
+  self.items = { { header = true } }
+  for _, license in ipairs(licenses) do table.insert(self.items, license) end
 end
 
 function OpenSourceFragment:initLayout()
@@ -54,28 +55,26 @@ function OpenSourceFragment:initListView()
   if not views.recycler_view then return end
   self.adapter = SimpleRecyclerAdapter.new({
     items = self.items,
-    onCreateView = function()
+    getItemViewType = function(position, item) return item.header and 1 or 0 end,
+    onCreateView = function(viewType)
+      if viewType == 1 then
+        return SimpleRecyclerAdapter.inflate(Helpers.Layout.text(nil, AppTextStyle.headlineSmall, "感谢这些开源项目", {
+          layout_width = "fill",
+          padding = AppSpacing.content,
+          typeface = Fonts.bold,
+        }))
+      end
       return SimpleRecyclerAdapter.inflate(Layouts.pages.open_source.item)
     end,
-    onBind = function(views, item, position, holder)
-      views.name.text = item.name
-      views.license.text = item.license
-
-      if item.message and item.message ~= "" then
-        views.message.text = item.message
-        views.message.visibility = View.VISIBLE
-       else
-        views.message.visibility = View.GONE
-      end
-
-      if views.card then
-        views.card.onClick = function()
-          if item.url then
-            Helpers.UI.openUrl(item.url)
-          end
-        end
-      end
-    end
+    onBind = function(views, item)
+      if item.header then return end
+      views.title.text = item.name
+      views.summary.text = item.license .. " · " .. item.message
+      views.summary.visibility = View.VISIBLE
+      views.leading_icon.imageBitmap = Helpers.Static.materialIcon("twotone_list_alt")
+      views.arrow.visibility = View.VISIBLE
+      views.card.onClick = function() Helpers.UI.openUrl(item.url) end
+    end,
   })
 
   views.recycler_view.adapter = self.adapter

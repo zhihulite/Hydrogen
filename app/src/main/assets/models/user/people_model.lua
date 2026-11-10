@@ -1,6 +1,8 @@
 -- models/user/people_model.lua
 -- 用户主页 - PageToolModel
 
+import "android.view.View"
+
 local PageToolModel = require("models.base.page_tool_model")
 local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
 local UserModel = require("models.user.user_model")
@@ -92,7 +94,7 @@ function PeopleModel:loadUserInfo(callback)
   self.userModel:setUserId(self.userId)
   self.userModel:load(nil, function(success, data)
     if not success then
-      if callback then callback(false) end
+      if callback then callback(false, nil, self.userModel.error) end
       return
     end
 
@@ -135,7 +137,9 @@ local function delegateToUser(action)
       return
     end
 
-    self.userModel:setUserId(self.userId)
+    -- 用户操作会同步修改已加载的关注状态和粉丝数。
+    self.userModel.userId = self.userId
+    self.userModel.data = self.userData
     self.userModel[action](self.userModel, callback)
   end
 end
@@ -261,8 +265,7 @@ function PeopleModel:parseItem(rawItem)
         type = "more",
         title = tab.title,
         preview = previewText .. "点击查看",
-        actionText = "的更多",
-        avatarUrl = self.userData and self.userData.avatarUrl,
+        actionText = "更多内容",
       })
     end
     return { items = items }
@@ -275,11 +278,6 @@ function PeopleModel:parseItem(rawItem)
   local actor = rawItem.actor or rawItem.author or {}
   local target = Helpers.ZhihuItem.unwrap(rawItem)
   local targetAuthor = target.author or {}
-
-  local avatarUrl = targetAuthor.avatar_url or actor.avatar_url
-  if not avatarUrl or avatarUrl == "" then
-    avatarUrl = self.userData and self.userData.avatarUrl
-  end
 
   local contentType = Helpers.ZhihuItem.normalizeType(target.type)
   local actionText = rawItem.action_text or ""
@@ -306,11 +304,9 @@ function PeopleModel:parseItem(rawItem)
     type = contentType,
     title = title,
     preview = preview,
-    -- 点赞区靠 voteupCount 为 nil 判断是否隐藏，无赞同字段的类型不能填 0 兜底
     voteupCount = (target.voteup_count or target.like_count) and Helpers.ZhihuItem.voteupOf(target),
-    commentCount = target.comment_count or target.items_count,
-    actionText = actionText,
-    avatarUrl = avatarUrl,
+    commentCount = target.comment_count,
+    actionText = rawItem.actor and actionText or targetAuthor.name or actor.name or actionText,
   }
 end
 
@@ -321,26 +317,21 @@ function PeopleModel:createAdapter(dataList)
       return SimpleRecyclerAdapter.inflate(Layouts.cards.people_content)
     end,
     onBind = function(views, item, position, holder)
-      views.action_text.text = item.actionText or ""
-      views.title.text = item.title or ""
-
-      local hasPreview = item.preview and item.preview ~= ""
+      views.title.text = htmlToText(item.title)
       views.preview.text = item.preview or ""
-      views.preview.visibility = hasPreview and View.VISIBLE or View.GONE
-
-      local hasVoteup = item.voteupCount ~= nil
-      views.like_count.text = tostring(item.voteupCount or 0)
-      views.like_layout.visibility = hasVoteup and View.VISIBLE or View.GONE
-
-      local hasComment = item.commentCount ~= nil
-      views.comment_count.text = tostring(item.commentCount or 0)
-      views.comment_layout.visibility = hasComment and View.VISIBLE or View.GONE
-
-      Helpers.Image.load(views.avatar, item.avatarUrl)
+      views.preview.visibility = item.preview and item.preview ~= "" and View.VISIBLE or View.GONE
+      local metadata = { item.actionText }
+      if item.voteupCount then
+        table.insert(metadata, Helpers.UI.formatNumber(item.voteupCount) .. " 赞同")
+      end
+      if item.commentCount then
+        table.insert(metadata, Helpers.UI.formatNumber(item.commentCount) .. " 评论")
+      end
+      views.metadata.text = htmlToText(table.concat(metadata, "  ·  "))
 
       views.card.onClick = function()
         if item.type == "more" then
-          Router.go("people_more", { id = self.userId, title = item.title }, { sharedElement = views.card })
+          Router.go(Routes.people_more, { id = self.userId, title = item.title }, { sharedElement = views.card })
          else
           Helpers.ZhihuParser.go(item.type, { id = item.id }, { sharedElement = views.card })
         end

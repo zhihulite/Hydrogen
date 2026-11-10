@@ -1,6 +1,7 @@
 -- models/feed/hot_model.lua
 -- 热榜 - PageModel（一次性加载，不支持分页）
 
+local ListItem = require("layout.pages.home.list_item")
 local PageModel = require("models.base.page_model")
 local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
 
@@ -50,16 +51,21 @@ function HotModel:createAdapter()
       return SimpleRecyclerAdapter.inflate(Layouts.cards.hot)
     end,
     onBind = function(views, item, position, holder)
+      ListItem.shape(views.card, position == 0, position + 1 == #self.items)
+      local colors = AppTheme.colors
+      local highlight = item.rank <= 3
+      views.rank_badge.cardBackgroundColor = highlight and colors.primaryContainer or colors.surfaceContainerHigh
+      views.rank.textColor = highlight and colors.onPrimaryContainer or colors.onSurfaceVariant
       views.rank.text = tostring(item.rank)
-      views.title.text = item.title or ""
-      views.heat_row.visibility = item.heat and View.VISIBLE or View.GONE
+      views.title.text = htmlToText(item.title)
+      views.heat.visibility = item.heat and item.heat ~= "" and View.VISIBLE or View.GONE
 
       if item.heat then
         views.heat.text = item.heat
       end
 
       -- 图片：没有图片就隐藏
-      views.image_container.visibility = item.hasImage and View.VISIBLE or View.GONE
+      views.image.visibility = item.hasImage and View.VISIBLE or View.GONE
 
       if item.hasImage then
         Helpers.Image.load(views.image, item.imageUrl)

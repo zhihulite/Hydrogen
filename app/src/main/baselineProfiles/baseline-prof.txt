@@ -1,0 +1,20 @@
+# ART 基线配置：引擎与 Lua 宿主层的热路径在安装期/后台 dexopt 预先编译，省掉 JIT 预热。
+# 只对 release 构建有效（debuggable 应用 ART 拒绝 AOT）。
+# H = Hot，S = Startup，P = Post-startup；`Lpkg/Cls;` 单独一行是类记录（预加载该类）。
+# `*` 不跨 `/`，`**` 跨包；规则匹配不到任何方法时会被静默丢弃，改包名后要同步改这里。
+
+HSPLorg/luajvm/core/**;->**(**)**
+HSPLorg/luajvm/vm/**;->**(**)**
+HSPLorg/luajvm/bind/**;->**(**)**
+HSPLorg/luajvm/lib/**;->**(**)**
+HSPLorg/luajvm/compiler/**;->**(**)**
+HSPLorg/luajvm/spi/**;->**(**)**
+HSPLio/github/zhihulite/hydrogen/lua/**;->**(**)**
+
+Lorg/luajvm/core/**;
+Lorg/luajvm/vm/**;
+Lorg/luajvm/bind/**;
+Lorg/luajvm/lib/**;
+Lorg/luajvm/compiler/**;
+Lorg/luajvm/spi/**;
+Lio/github/zhihulite/hydrogen/lua/**;

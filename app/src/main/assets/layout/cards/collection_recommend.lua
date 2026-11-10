@@ -5,18 +5,23 @@ import "androidx.appcompat.widget.LinearLayoutCompat"
 
 local L = Helpers.Layout
 
-local colors = AppTheme.colors
+local ink = AppTheme.colors.onSecondaryContainer
 
-return L.card({ style = "basic", cardBackgroundColor = colors.surface, inner = { layout_width = "fill", layout_height = "wrap_content" } },
-L.text("title", AppTextStyle.titleSmall, nil),
-L.text("preview", AppTextStyle.bodyMedium, nil, { maxLines = 2, layout_marginTop = AppSpacing.sm }),
-{
-  LinearLayoutCompat,
-  orientation = "horizontal",
-  layout_width = "fill",
-  layout_height = "wrap_content",
-  layout_marginTop = AppSpacing.sm,
-  L.text("creator", AppTextStyle.bodySmall, nil, { layout_width = 0, layout_weight = 1 }),
-  L.text("stats", AppTextStyle.bodySmall, nil)
-}
+return L.card({
+  cardBackgroundColor = AppTheme.colors.secondaryContainer,
+  inner = { layout_width = "fill", minimumHeight = "106dp", gravity = "center_vertical" },
+},
+  L.text("title", AppTextStyle.titleMedium, nil, { textColor = ink }),
+  L.text("preview", AppTextStyle.bodyMedium, nil, {
+    textColor = ink, maxLines = 2, ellipsize = "end", layout_marginTop = AppSpacing.sm,
+  }),
+  {
+    LinearLayoutCompat,
+    layout_width = "fill",
+    layout_marginTop = AppSpacing.lg,
+    L.text("creator", AppTextStyle.bodySmall, nil, {
+      layout_width = 0, layout_weight = 1, maxLines = 1, ellipsize = "end", textColor = ink,
+    }),
+    L.text("stats", AppTextStyle.bodySmall, nil, { textColor = ink }),
+  }
 )

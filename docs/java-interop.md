@@ -72,17 +72,16 @@ local ByteArray = luajava.bindClass("[B")
 不丢：
 
 ```lua
-local LuaUtil = luajava.bindClass("org.luajvm.android.util.LuaUtil")
+local LuaUtil = luajava.bindClass("io.github.zhihulite.hydrogen.lua.util.LuaUtil")
 
 local hash = LuaUtil.md5(imageBytes)                -- userdata 或字节串都行
 stream.write(imageBytes)                            -- OutputStream.write(byte[])
 Base64.encodeToString(imageBytes, Base64.NO_WRAP)   -- encodeToString(byte[], int)
 ```
 
-批量读字节用引擎工具一次取完（返回 `byte[]` userdata）：
+批量读字节用宿主的 `LuaUtil` 一次取完（返回 `byte[]` userdata）：
 
 ```lua
-local bytes = LuaUtil.readAll(path)            -- 整个文件
 local bytes = LuaUtil.readAll(inputStream)     -- 整个流，不关流，调用方自己 close
 local bytes = LuaUtil.readAll(byteBuffer)      -- ByteBuffer 全部内容，不动原游标
 LuaUtil.copyFile(inputStream, outputStream)    -- 流对拷

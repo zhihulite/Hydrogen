@@ -49,6 +49,7 @@
         async _fetch(input, init) {
             const url = typeof input === 'string' ? input : input.url;
 
+
             // 请求前拦截（before）
             for (const list of [this.interceptors, this.onceInterceptors]) {
                 const res = await this._run(list, url, init);
@@ -58,6 +59,7 @@
 
             // 发起真实请求
             const response = await this.originalFetch(input, init);
+
 
             // 响应后拦截（after）
             for (const list of [this.interceptors, this.onceInterceptors]) {

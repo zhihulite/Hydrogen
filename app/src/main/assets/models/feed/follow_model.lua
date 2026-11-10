@@ -1,10 +1,13 @@
 -- models/feed/follow_model.lua
 -- 关注流/推荐流 - PageToolModel（多 Tab，支持分组展开）
 
+import "android.view.View"
+
+local ListItem = require("layout.pages.home.list_item")
 local PageToolModel = require("models.base.page_tool_model")
 local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
 
-local SafeLinearLayoutManager = luajava.bindClass("com.hydrogen.SafeLinearLayoutManager")
+local SafeLinearLayoutManager = luajava.bindClass("io.github.zhihulite.hydrogen.SafeLinearLayoutManager")
 
 local FollowModel = Extensions.Class(PageToolModel)
 
@@ -13,8 +16,8 @@ local VIEW_GROUP = 1
 
 function FollowModel:ctor()
   self.requestHeadKey = Constants.RequestHeadKeys.APP
-  self.needLogin = false
-  -- 修改此处请同步修改 SettingFragmrnt ，设置关注默认 Tab 依赖此项。
+  self.needLogin = true
+  -- key 与设置页的默认关注分区保持一致。
   self.tabConfigs = {
     { key = "recommend", name = "精选" },
     { key = "timeline", name = "最新" },
@@ -74,7 +77,7 @@ function FollowModel:parseMomentsFeed(item)
   local title = ""
   local preview = ""
   local voteupCount = 0
-  local commentCount = 0
+  local commentCount = target.comment_count or 0
 
   if contentType == "answer" then
     title = Helpers.ZhihuItem.titleOf(target)
@@ -111,7 +114,7 @@ function FollowModel:parseMomentsFeed(item)
   if preview == "" then
     preview = nil
    elseif preview ~= "[视频]" and preview ~= "[直播]" and preview ~= "[图片]" then
-    preview = fromHtml((actor.name or "") .. " : " .. preview)
+    preview = fromHtml(preview)
   end
 
   return {
@@ -121,6 +124,7 @@ function FollowModel:parseMomentsFeed(item)
     preview = preview,
     voteupCount = voteupCount,
     commentCount = commentCount,
+    authorName = target.author and target.author.name or actor.name or "",
     actionText = (actor.name or "") .. (source.action_text or ""),
     timeText = Helpers.UI.formatTime(source.action_time),
     avatarUrl = (target.author and target.author.avatar_url) or actor.avatar_url or "",
@@ -147,8 +151,7 @@ function FollowModel:parseFeedItemGroup(item)
   if preview == "" then
     preview = nil
    elseif preview ~= "[视频]" then
-    local name = target.author or (actors[1] and actors[1].name) or ""
-    preview = fromHtml(name .. " : " .. preview)
+    preview = fromHtml(preview)
   end
 
   return {
@@ -158,6 +161,7 @@ function FollowModel:parseFeedItemGroup(item)
     preview = preview,
     voteupCount = tonumber(desc:match("(%d+) 赞同")) or 0,
     commentCount = tonumber(desc:match("(%d+) 评论")) or 0,
+    authorName = type(target.author) == "table" and target.author.name or type(target.author) == "string" and target.author or "",
     actionText = (actors[1] and actors[1].name or "") .. (item.action_text or ""),
     timeText = Helpers.UI.formatTime(item.action_time),
     avatarUrl = actors[1] and actors[1].avatar_url or "",
@@ -256,170 +260,88 @@ function FollowModel:createAdapter(dataList)
       end
     end,
     onBind = function(views, item, position, holder, adapter)
-      self:bindItem(views, item, position, adapter)
-      views.card.onClick = function()
-        if item.isGroup then return end
-        if item.id and item.type then
-          Helpers.ZhihuParser.go(item.type, { id = item.id}, { sharedElement = views.card })
+      if item.isGroup then
+        self:bindGroupItem(views, item, position, adapter)
+       else
+        self:bindNormalItem(views, item)
+        views.card.onClick = function()
+          Helpers.ZhihuParser.go(item.type, { id = item.id }, { sharedElement = views.card })
         end
       end
     end,
   })
 end
 
-function FollowModel:bindItem(views, item, position, adapter)
-  if item.isGroup then
-    self:bindGroupItem(views, item, position, adapter)
-   else
-    self:bindNormalItem(views, item)
-  end
-end
-
--- 头像 + action_text/时间行，normal 与 group 两种卡片的头部绑定一致
-local function bindHeader(views, item)
-  if views.avatar and item.avatarUrl then
-    Helpers.Image.load(views.avatar, item.avatarUrl)
-  end
-
-  if views.action_text then
-    local text = item.actionText or ""
-    if item.timeText and item.timeText ~= "" then
-      text = text .. " · " .. item.timeText
-    end
-    views.action_text.text = text
-  end
-end
-
 function FollowModel:bindNormalItem(views, item)
-  if views.group_badge and item.groupText then
-    views.group_badge.text = item.groupText
-    views.group_badge.visibility = View.VISIBLE
-   elseif views.group_badge then
-    views.group_badge.visibility = View.GONE
-  end
-
-  bindHeader(views, item)
-
-  if views.title then
-    views.title.text = item.title or ""
-  end
-
-  if views.preview then
-    if item.preview then
-      views.preview.text = item.preview
-      views.preview.visibility = View.VISIBLE
-     else
-      views.preview.visibility = View.GONE
-    end
-  end
-
-  if views.like_count then
-    views.like_count.text = tostring(item.voteupCount or 0)
-  end
-
-  if views.comment_layout then
-    local commentCount = tonumber(item.commentCount) or 0
-    if commentCount > 0 then
-      if views.comment_count then
-        views.comment_count.text = tostring(commentCount)
-      end
-      views.comment_layout.visibility = View.VISIBLE
-     else
-      views.comment_layout.visibility = View.GONE
-    end
-  end
+  local action = item.actionText or ""
+  if action == item.authorName then action = "" end
+  if item.groupText then action = item.groupText .. (action ~= "" and " · " .. action or "") end
+  if item.timeText then action = action == "" and item.timeText or action .. " · " .. item.timeText end
+  views.action_text.text = action
+  views.action_text.visibility = action ~= "" and View.VISIBLE or View.GONE
+  views.title.text = htmlToText(item.title)
+  views.preview.text = item.preview or ""
+  views.preview.visibility = item.preview and View.VISIBLE or View.GONE
+  local prefix = item.authorName ~= "" and item.authorName .. " · " or ""
+  views.meta.text = prefix .. item.voteupCount .. " 赞同 · " .. item.commentCount .. " 评论"
 end
 
 function FollowModel:bindGroupItem(views, item, position, adapter)
-  bindHeader(views, item)
-
-  local isExpanded = item._expanded
-
-  if views.sub_container then
-    views.sub_container.visibility = View.VISIBLE
-    if isExpanded then
-      self:setupSubList(views, item.subItems)
-     else
-      self:setupSubList(views, item.displayItems)
-    end
-  end
-
-  if views.expand_btn_layout then
-    if item.hasMore and not isExpanded then
-      views.expand_btn_layout.visibility = View.VISIBLE
-      if views.expand_text then
-        views.expand_text.text = item.groupText or "展开"
-      end
-      if views.expand_icon then
-        views.expand_icon.imageBitmap = Helpers.Static.materialIcon("twotone_expand_more")
-      end
-      views.expand_btn_layout.onClick = function()
-        item._expanded = true
-        if adapter then
-          adapter.notifyItemChanged(position)
-        end
-      end
-     else
-      views.expand_btn_layout.visibility = View.GONE
-    end
+  local hasAvatar = item.avatarUrl and item.avatarUrl ~= ""
+  views.avatar.visibility = hasAvatar and View.VISIBLE or View.GONE
+  if hasAvatar then Helpers.Image.load(views.avatar, item.avatarUrl) end
+  views.action_text.text = item.actionText .. (item.timeText and " · " .. item.timeText or "")
+  self:setupSubList(views, item._expanded and item.subItems or item.displayItems)
+  views.expand_btn_layout.visibility = item.hasMore and View.VISIBLE or View.GONE
+  if not item.hasMore then return end
+  views.expand_text.text = item._expanded and "收起" or (item.groupText ~= "" and item.groupText or "展开")
+  views.expand_icon.imageBitmap = Helpers.Static.materialIcon(item._expanded and "twotone_expand_less" or "twotone_expand_more")
+  views.expand_btn_layout.onClick = function()
+    item._expanded = not item._expanded
+    adapter.notifyItemChanged(position)
   end
 end
 
--- 分组卡片的子列表。views 表与 holder 一一对应，作 adapter 缓存位：
--- 同一分组 holder 重复 bind 时按 kind 复用 adapter，仅刷新条目数据。
+-- 每个分组复用一份数据缓冲，按子项类型创建对应的视图。
 function FollowModel:setupSubList(views, items)
   local recyclerView = views.sub_list
-  if not recyclerView or not items then return end
-
-  if not recyclerView.layoutManager then
+  if not views._subAdapter then
     recyclerView.layoutManager = SafeLinearLayoutManager(activity)
-  end
-
-  local kind = items[1] and items[1].type == "people" and "people" or "normal"
-
-  if views._subKind ~= kind or not views._subAdapter then
-    views._subKind = kind
     views._subBuf = {}
-    local layoutFile = kind == "people"
-    and Layouts.cards.follow_group_people_sub
-    or Layouts.cards.follow_group_sub
-
-    local adapter = SimpleRecyclerAdapter.new({
+    views._subAdapter = SimpleRecyclerAdapter.new({
       items = views._subBuf,
-      onCreateView = function()
-        return SimpleRecyclerAdapter.inflate(layoutFile)
+      getItemViewType = function(position, item) return item.type == "people" and 1 or 0 end,
+      onCreateView = function(viewType)
+        local layout = viewType == 1 and Layouts.cards.follow_group_people_sub or Layouts.cards.follow_group_sub
+        return SimpleRecyclerAdapter.inflate(layout)
       end,
-      onBind = function(v, subItem, position, holder)
-        if kind == "people" then
+      onBind = function(v, subItem, position)
+        ListItem.shape(v.card, position == 0, position + 1 == #views._subBuf)
+        if subItem.type == "people" then
           self:bindPeopleSubItem(v, subItem)
          else
-          v.title.text = subItem.title or ""
-          local hasPreview = subItem.preview and subItem.preview ~= ""
-          v.preview.text = subItem.preview or ""
-          v.preview.visibility = hasPreview and View.VISIBLE or View.GONE
-          v.desc.text = subItem.desc or ""
+          v.title.text = htmlToText(subItem.title)
+          v.preview.text = htmlToText(subItem.preview)
+          v.preview.visibility = subItem.preview ~= "" and View.VISIBLE or View.GONE
+          v.desc.text = subItem.desc
+          v.desc.visibility = subItem.desc ~= "" and View.VISIBLE or View.GONE
         end
         v.card.onClick = function()
           Helpers.ZhihuParser.go(subItem.type, { id = subItem.id }, { sharedElement = v.card })
         end
       end,
     })
-
-    views._subAdapter = adapter
-    recyclerView.adapter = adapter
+    recyclerView.adapter = views._subAdapter
   end
-
-  -- 把当前要显示的条目拷进 adapter 持有的缓冲表，再整体通知刷新
   local buf = views._subBuf
   for i in pairs(buf) do buf[i] = nil end
-  for i = 1, #items do
-    buf[i] = items[i]
-  end
+  for i, item in ipairs(items) do buf[i] = item end
   views._subAdapter.notifyDataSetChanged()
 end
 
 function FollowModel:bindPeopleSubItem(views, item)
-  Helpers.Image.load(views.people_avatar, item.avatarUrl)
+  views.people_avatar.visibility = item.avatarUrl ~= "" and View.VISIBLE or View.GONE
+  if item.avatarUrl ~= "" then Helpers.Image.load(views.people_avatar, item.avatarUrl) end
   views.people_name.text = item.name or ""
   views.people_headline.text = item.headline or ""
   views.people_followers.text = item.followerText or ""

@@ -26,7 +26,7 @@
 
     <!--  必须要 android:supportsRtl="true" 否则部分 MaterialWidgets 的部分 View 可能显示异常  -->
     <application
-        android:name="com.hydrogen.HydrogenApplication"
+        android:name=".HydrogenApplication"
         android:enableOnBackInvokedCallback="true"
         android:icon="@mipmap/ic_launcher"
         android:label="@string/app_name"
@@ -51,7 +51,7 @@
             android:value="4" />
 
         <activity
-            android:name="com.hydrogen.WelcomeActivity"
+            android:name=".WelcomeActivity"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|navigation|screenLayout|fontScale|smallestScreenSize|keyboardHidden|orientation|screenSize|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
@@ -64,7 +64,7 @@
         </activity>
 
         <activity
-            android:name="com.hydrogen.MainActivity"
+            android:name=".MainActivity"
             android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
             android:exported="true"
             android:launchMode="singleTask"
@@ -110,7 +110,7 @@
         </activity>
 
         <activity
-            android:name="com.hydrogen.LuaActivity"
+            android:name=".LuaActivity"
             android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|uiMode"
             android:exported="false"
             android:theme="@style/Theme.TransparentSplash"
@@ -118,7 +118,7 @@
 
         <!-- 日志导出页：hydrogen://logs 供外部/adb 拉起 -->
         <activity
-            android:name="com.hydrogen.LogExportActivity"
+            android:name=".LogExportActivity"
             android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|smallestScreenSize|uiMode"
             android:exported="true"
             android:theme="@style/Theme.Main"
@@ -132,13 +132,6 @@
                     android:scheme="hydrogen" />
             </intent-filter>
         </activity>
-
-        <activity
-            android:name="org.luajvm.android.host.LuaRunActivity"
-            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize"
-            android:exported="true"
-            android:launchMode="singleTask"
-            android:windowSoftInputMode="adjustResize|stateHidden" />
 
         <provider
             android:name="androidx.core.content.FileProvider"

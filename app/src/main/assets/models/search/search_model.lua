@@ -20,10 +20,8 @@ function SearchModel:loadHotSearch(callback)
     end
 
     table.clear(self.hotItems)
-    if response and response.top_search then
-      for _, v in ipairs(response.top_search.words or {}) do
-        table.insert(self.hotItems, v.query)
-      end
+    for _, v in ipairs(response.top_search and response.top_search.words or {}) do
+      table.insert(self.hotItems, v.query)
     end
 
     self:notifyListeners("hotSearchLoaded", self.hotItems)
@@ -46,10 +44,8 @@ function SearchModel:loadSuggest(keyword, callback)
     end
 
     table.clear(self.suggestItems)
-    if response and response.suggest then
-      for _, v in ipairs(response.suggest) do
-        table.insert(self.suggestItems, v.query)
-      end
+    for _, v in ipairs(response.suggest or {}) do
+      table.insert(self.suggestItems, v.query)
     end
 
     self:notifyListeners("suggestLoaded", self.suggestItems)

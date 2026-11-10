@@ -2,7 +2,6 @@
 -- 扫描画面 Fragment
 
 import "java.util.ArrayList"
-import "android.graphics.Color"
 import "com.google.zxing.BarcodeFormat"
 import "com.journeyapps.barcodescanner.BarcodeCallback"
 import "com.journeyapps.barcodescanner.DefaultDecoderFactory"
@@ -14,6 +13,8 @@ local ScanFragment = Extensions.Class(BaseFragment, {"scan"})
 function ScanFragment:ctor()
   self.hasHandledResult = false
   self.barcodeView = nil
+  self.hasCameraPermission = false
+  self.resumed = false
 end
 
 function ScanFragment:onCreate(params)
@@ -30,24 +31,18 @@ function ScanFragment:initViews()
 
   Helpers.UI.setupToolbar(views.toolbar, { title = "扫一扫" })
 
-  -- 取景画面明暗随环境变化，工具栏标题与返回图标用纯白保证可见
-  views.toolbar.titleTextColor = Color.WHITE
-  local navIcon = views.toolbar.navigationIcon
-  if navIcon then
-    navIcon.tint = Color.WHITE
-  end
-
-  -- 工具栏悬浮于全屏取景预览之上，仅工具栏自身适配状态栏 inset，预览区域不受挤压
   self:setupEdgeToEdge({
-    top = { views.toolbar }
+    top = { views.main_container },
+    bottom = { views.hint },
   })
 
   Services.Permission.request("android.permission.CAMERA", self:runIfAlive(function(granted)
+    self.hasCameraPermission = granted
     if granted then
       self:startScan()
      else
       tip("请授予相机权限后重试")
-      Router.back()
+      self:back()
     end
     end), {
     title = "相机权限",
@@ -56,7 +51,7 @@ function ScanFragment:initViews()
 end
 
 function ScanFragment:startScan()
-  if self.hasHandledResult then return end
+  if not self.resumed or not self.hasCameraPermission or self.hasHandledResult then return end
 
   local formats = ArrayList()
   formats.add(BarcodeFormat.QR_CODE)
@@ -80,8 +75,8 @@ function ScanFragment:startScan()
         self:handleUrl(text)
        else
         Helpers.BottomDialog.confirm("扫码结果：\n" .. text,
-        self:runIfAlive(function() Helpers.UI.copyText(text) Router.back() end),
-        self:runIfAlive(function() Router.back() end)
+        self:runIfAlive(function() Helpers.UI.copyText(text) self:back() end),
+        self:runIfAlive(function() self:back() end)
         )
       end
     end)
@@ -91,19 +86,19 @@ function ScanFragment:startScan()
 end
 
 function ScanFragment:handleUrl(url)
-  Router.back()
-  Helpers.UI.runDelayed(120, function()
+  self:back()
+  self:later(120, function()
     Helpers.ZhihuParser.goUrl(url)
   end)
 end
 
 function ScanFragment:onResume()
-  if not self.hasHandledResult and self.barcodeView then
-    self:startScan()
-  end
+  self.resumed = true
+  self:startScan()
 end
 
 function ScanFragment:onPause()
+  self.resumed = false
   if self.barcodeView then
     self.barcodeView.pause()
   end

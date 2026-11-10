@@ -3,7 +3,7 @@
 
 local M = {}
 
-local SearchHistoryManagerClass = luajava.bindClass("com.hydrogen.history.SearchHistoryManager")
+local SearchHistoryManagerClass = luajava.bindClass("io.github.zhihulite.hydrogen.history.SearchHistoryManager")
 
 local SearchHistoryManager = nil
 local initialized = false

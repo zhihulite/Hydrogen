@@ -22,13 +22,17 @@ function CollectionFragment:onCreate(params)
   self.collectionId = tostring(params.id)
   self.model = CollectionContentModel(self.collectionId)
 
-  self.model:addListener("collectionInfoChanged", function(info)
+  self.model:addListener("collectionInfoChanged", self:runIfAlive(function(info)
     self:updateHeaderCard(info)
     self:updateToolbarMenu(info)
-  end)
+  end))
 end
 
 function CollectionFragment:onDestroy()
+  if self.editor then self.editor.dismiss() end
+  if self.confirmDialog then self.confirmDialog.dismiss() end
+  self.editor, self.confirmDialog = nil, nil
+  self.headerViews, self.headerView, self.helper = nil, nil, nil
   if self.model then
     self.model:destroy()
     self.model = nil
@@ -41,11 +45,13 @@ end
 
 function CollectionFragment:initViews()
   local views = self.views
+  views.toolbar.minimumHeight = dp2px(64)
   self:setupEdgeToEdge({
     top = { views.main_container },
     bottom = { views.recycler_view },
   })
 
+  self:updateToolbarMenu(nil)
   self:createHeaderCard()
   self:initContentList()
   self:loadData()
@@ -71,14 +77,12 @@ function CollectionFragment:updateToolbarMenu(info)
   end
 
   Helpers.UI.setupToolbar(toolbar, {
-    title = info and info.title or "收藏夹",
+    title = "收藏夹",
     menu = menuItems
   })
 end
 
 function CollectionFragment:createHeaderCard()
-  local colors = AppTheme.colors
-
   self.headerViews = {}
   self.headerView = loadlayout(Layouts.pages.collections.header, self.headerViews)
 
@@ -106,8 +110,15 @@ function CollectionFragment:updateHeaderCard(info)
     views.header_description.visibility = View.GONE
   end
 
-  views.header_item_count.text = tostring(info.itemCount or 0)
-  views.header_follower_count.text = tostring(info.followerCount or 0)
+  views.header_stats.text = string.format("%d 条内容 · %d 人关注", info.itemCount or 0, info.followerCount or 0)
+  local creator = info.creator
+  views.collection_header.clickable = false
+  if creator and creator.id and creator.id ~= "" then
+    views.collection_header.onClick = function()
+      Router.go(Routes.people, { id = creator.id, data = creator })
+    end
+    views.collection_header.clickable = true
+  end
 
   if info.creator then
     views.creator_layout.visibility = View.VISIBLE
@@ -173,50 +184,47 @@ function CollectionFragment:editCollection()
     return
   end
 
-  CollectionEditSheet.show({
+  self.editor = CollectionEditSheet.show({
     collectionId = self.collectionId,
     name = info.title,
     description = info.description,
     isPublic = info.isPublic,
     isDefault = info.isDefault,
-    onSuccess = function(collectionId, name)
-      tip("保存成功")
+    onSuccess = self:runIfAlive(function()
       self.model:loadCollectionInfo()
-    end,
-    onError = function(err)
-      tip(err or "保存失败")
-    end
+    end),
+    onDismiss = function() self.editor = nil end,
   })
 end
 
 function CollectionFragment:deleteCollection()
-  Helpers.BottomDialog.confirm("确定删除该收藏夹吗？此操作不可撤销！", function()
+  self.confirmDialog = Helpers.BottomDialog.confirm("确定删除该收藏夹吗？此操作不可撤销！", self:runIfAlive(function()
     local url = "https://api.zhihu.com/collections/" .. self.collectionId
     NetWork.delete(url, Headers.defaultHead, self:runIfAlive(function(code)
       if code == 200 then
         tip("已删除")
-        Router.back()
+        self:back()
        else
         tip("删除失败")
       end
     end))
-  end)
+  end))
 end
 
 function CollectionFragment:onFollowClick()
   if not Extensions.Account.isLoggedIn() then
     tip("请登录后使用")
-    Router.go("login")
+    Router.go(Routes.login)
     return
   end
 
-  self.model:followCollection(function(success)
+  self.model:followCollection(self:runIfAlive(function(success)
     if success then
       local info = self.model:getCollectionInfo()
       local isFollowing = info and info.isFollowing or false
       tip(isFollowing and "已关注" or "已取消关注")
     end
-  end)
+  end))
 end
 
 return CollectionFragment

@@ -23,26 +23,58 @@ jobs:
 
     steps:
       - name: Checkout Code
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7.0.1
 
       - name: Set up JDK 21
-        uses: actions/setup-java@v4
+        uses: actions/setup-java@v6.3.0
         with:
           java-version: '21'
           distribution: 'temurin'
 
       - name: Build with Gradle
+        shell: bash
+        env:
+          BUILD_TYPE: ${{ inputs.build_type }}
+          HYDROGEN_KEYSTORE_BASE64: ${{ secrets.HYDROGEN_KEYSTORE_BASE64 }}
+          HYDROGEN_STORE_PASSWORD: ${{ secrets.HYDROGEN_STORE_PASSWORD }}
+          HYDROGEN_KEY_ALIAS: ${{ secrets.HYDROGEN_KEY_ALIAS }}
+          HYDROGEN_KEY_PASSWORD: ${{ secrets.HYDROGEN_KEY_PASSWORD }}
         run: |
+          if [[ -n "$HYDROGEN_KEYSTORE_BASE64" ]]; then
+            HYDROGEN_KEYSTORE_PATH=$(mktemp "$RUNNER_TEMP/hydrogen.XXXXXXXX")
+            export HYDROGEN_KEYSTORE_PATH
+            trap 'rm -f -- "$HYDROGEN_KEYSTORE_PATH"' EXIT
+            printf '%s' "$HYDROGEN_KEYSTORE_BASE64" | base64 --decode > "$HYDROGEN_KEYSTORE_PATH"
+            unset HYDROGEN_KEYSTORE_BASE64
+          elif [[ "$BUILD_TYPE" != assembleRelease ]]; then
+            echo '::error::分发前必须配置 Release 签名 Secrets'
+            exit 1
+          fi
           chmod +x gradlew
           ./gradlew app:assembleRelease
+
+      - name: Verify APK before distribution
+        if: inputs.build_type != 'assembleRelease'
+        id: verify
+        shell: bash
+        run: |
+          shopt -s nullglob
+          apks=(app/build/outputs/apk/release/*.apk)
+          if (( ${#apks[@]} != 1 )); then
+            echo '::error::分发时必须恰好有一个 Release APK'
+            exit 1
+          fi
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -n 1)
+          "$signer" verify "${apks[0]}"
+          echo "apk_file=${apks[0]}" >> "$GITHUB_OUTPUT"
 
       - name: Send APK to Telegram
         if: github.event.inputs.build_type == 'build_and_send_telegram'
         env:
           BRANCH_NAME: ${{ github.ref_name }}
           COMMIT_SHA: ${{ github.sha }}
+          APK_PATH: ${{ steps.verify.outputs.apk_file }}
         run: |
-          APK_PATH=$(find app/build/outputs/apk/release/ -name "*.apk" | head -n 1)
           COMMIT_MSG=$(git log -1 --pretty=%B | head -c 200)
           CAPTION=$(printf "📦 <b>新构建完成</b>\n\n🔖 分支: <code>%s</code>\n💬 提交: %s\n🔢 SHA: <code>%s</code>" "$BRANCH_NAME" "$COMMIT_MSG" "$COMMIT_SHA")
 
@@ -54,59 +86,36 @@ jobs:
 
       - name: Upload Release APK
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.build_type == 'assembleRelease'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7.0.2
         with:
           name: release-apk
           path: |
             app/build/outputs/apk/release/*.apk
             app/build/outputs/mapping/release/mapping.txt
 
-      # 提取版本号（APK 命名 Hydrogen_<versionName>_<version>.apk）
       - name: Extract version from APK filename
         if: github.event_name == 'workflow_dispatch' && (github.event.inputs.build_type == 'build_and_publish' || github.event.inputs.build_type == 'build_and_beta_publish')
         id: extract_version
+        env:
+          APK_FILE: ${{ steps.verify.outputs.apk_file }}
         run: |
-          APK_FILE=$(find app/build/outputs/apk/release/ -name "*.apk" | head -1)
-          if [ -n "$APK_FILE" ]; then
-            BUILD_TIME=$(stat -c '%y' "$APK_FILE" | cut -d'.' -f1)
-            echo "build_time=$BUILD_TIME" >> "$GITHUB_OUTPUT"
-            echo "APK 文件创建时间: $BUILD_TIME"
-
-            FILENAME=$(basename "$APK_FILE")
-            echo "APK 文件名: $FILENAME"
-
-            # 按照 _ 分割文件名：Hydrogen_<versionName>_<version>.apk
-            IFS='_' read -ra PARTS <<< "$FILENAME"
-
-            if [ ${#PARTS[@]} -ge 3 ]; then
-              APK_NAME="${PARTS[0]}"
-              VERSION_NAME="${PARTS[1]}"
-              VERSION="${PARTS[2]%.apk}"
-
-              echo "APK 名称: $APK_NAME"
-              echo "版本名称: $VERSION_NAME"
-              echo "版本: $VERSION"
-
-              echo "version=$VERSION" >> "$GITHUB_OUTPUT"
-              echo "build_time=$BUILD_TIME" >> "$GITHUB_OUTPUT"
-              echo "apk_file=$APK_FILE" >> "$GITHUB_OUTPUT"
-              echo "apk_name=$APK_NAME" >> "$GITHUB_OUTPUT"
-              echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
-            else
-              echo "文件名格式不符合预期: $FILENAME"
-              echo "期望格式: apkname_versionname_version.apk"
-              exit 1
-            fi
-          else
-            echo "未找到匹配的 APK 文件"
+          if [[ -z "$APK_FILE" ]]; then
+            echo '::error::未找到 APK'
             exit 1
           fi
+          BUILD_TIME=$(stat -c '%y' "$APK_FILE" | cut -d'.' -f1)
+          VERSION_NAME=$(basename "$APK_FILE" .apk)
+          echo "build_time=$BUILD_TIME" >> "$GITHUB_OUTPUT"
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          echo "apk_file=$APK_FILE" >> "$GITHUB_OUTPUT"
+          echo "APK: $APK_FILE"
+          echo "版本名称: $VERSION_NAME"
 
       - name: Delete existing release and tag if present
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.build_type == 'build_and_publish'
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          TAG: v${{ steps.extract_version.outputs.version }}
+          TAG: ${{ steps.extract_version.outputs.version_name }}
         run: |
           # gh release delete --cleanup-tag：删 Release 连带删 tag（gh 2.50+）；
           # 远端操作，不受 checkout fetch-depth 影响
@@ -125,20 +134,22 @@ jobs:
 
       - name: Publish Release APK to GitHub Releases
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.build_type == 'build_and_publish'
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3.0.6
         with:
-          tag_name: v${{ steps.extract_version.outputs.version }}
-          name: Release v${{ steps.extract_version.outputs.version }}
+          target_commitish: ${{ github.sha }}
+          tag_name: ${{ steps.extract_version.outputs.version_name }}
+          name: Release ${{ steps.extract_version.outputs.version_name }}
           files: |
             ${{ steps.extract_version.outputs.apk_file }}
 
       - name: Publish Release APK to GitHub Beta Build Releases
         if: github.event_name == 'workflow_dispatch' && github.event.inputs.build_type == 'build_and_beta_publish'
         id: beta_release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3.0.6
         with:
-          tag_name: beta-v${{ steps.extract_version.outputs.version }}-${{ github.run_number }}
-          name: Beta Build v${{ steps.extract_version.outputs.version }} (${{ steps.extract_version.outputs.build_time }})
+          target_commitish: ${{ github.sha }}
+          tag_name: beta-${{ steps.extract_version.outputs.version_name }}-${{ github.run_number }}
+          name: Beta Build ${{ steps.extract_version.outputs.version_name }} (${{ steps.extract_version.outputs.build_time }})
           files: |
             ${{ steps.extract_version.outputs.apk_file }}
           prerelease: true

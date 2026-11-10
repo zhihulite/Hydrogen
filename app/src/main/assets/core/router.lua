@@ -189,9 +189,25 @@ end
 
 -- 返回栈
 
-function M.back()
+--- 返回上一页。双栏模式下传 containerId 可精确弹出该容器栈顶，
+--- 不传时弹出全局栈顶（兼容单栏与通用调用）。
+--- @param containerId number|nil 容器 View id
+function M.back(containerId)
   local fm = activity.supportFragmentManager
-  if fm and fm.backStackEntryCount > 0 then
+  if not fm then
+    activity.finish()
+    return
+  end
+
+  if containerId and fm.backStackEntryCount > 0 then
+    local fragment = fm.findFragmentById(containerId)
+    local tag = fragment and fragment.tag or nil
+    if tag and fm.popBackStackImmediate(tag, 0) then
+      return
+    end
+  end
+
+  if fm.backStackEntryCount > 0 then
     fm.popBackStack()
    else
     activity.finish()

@@ -1,17 +1,20 @@
 -- components/views/page_tool.lua
--- 页面管理工具
+
+-- 页面管理工具
 
 local M = {}
 
 import "androidx.viewpager.widget.ViewPager"
 import "androidx.viewpager2.widget.ViewPager2"
 import "androidx.recyclerview.widget.RecyclerView"
-import "com.hydrogen.view.CustomSwipeRefresh"
+import "io.github.zhihulite.hydrogen.view.CustomSwipeRefresh"
 import "com.google.android.material.tabs.TabLayout"
-import "org.luajvm.android.widget.LuaPagerAdapter"
+import "io.github.zhihulite.hydrogen.lua.widget.LuaPagerAdapter"
 import "com.bumptech.glide.Glide"
 
-local SafeLinearLayoutManager = luajava.bindClass("com.hydrogen.SafeLinearLayoutManager")
+local SafeLinearLayoutManager = luajava.bindClass("io.github.zhihulite.hydrogen.SafeLinearLayoutManager")
+local Pipeline = require("core.pipeline")
+local ListSkeleton = require("components.views.list_skeleton")
 
 local function toInternal(idx) return idx + 1 end
 local function toExternal(internalIdx) return internalIdx - 1 end
@@ -26,46 +29,31 @@ local function clearTable(t)
   for k in pairs(t) do t[k] = nil end
 end
 
--- 读取屏蔽词配置并按空白切分，未配置时返回 nil
 local function getBlockWords()
-  local raw = Extensions.Config.getString(Constants.SharedDataKeys.BLOCK_WORDS)
-  if not raw or raw:gsub("%s", "") == "" then return nil end
-  local words = {}
-  for word in string.gmatch(raw, "%S+") do
-    words[#words + 1] = word
-  end
-  return words
-end
-
--- words 由调用方在每页解析前用 getBlockWords 取一次后传入
-local function hasBlockWord(text, words)
-  if not text or not words then return false end
-  for _, word in ipairs(words) do
-    if string.find(text, word, 1, true) then return true end
-  end
-  return false
+  return Pipeline.splitWords(Extensions.Config.getString(Constants.SharedDataKeys.BLOCK_WORDS))
 end
 
 local function setupSwipeRefresh(sr, onRefresh)
   Helpers.UI.setupSwipeRefresh(sr, onRefresh)
 end
 
-local function setupRecyclerView(rv, adapter, onLoadMore)
+local function setupRecyclerView(self, rv, adapter, onLoadMore)
   if not rv.layoutManager then
     rv.layoutManager = SafeLinearLayoutManager(activity, RecyclerView.VERTICAL, false)
   end
   rv.adapter = adapter
 
   local lm = rv.layoutManager
-  rv.addOnScrollListener(luajava.override(RecyclerView.OnScrollListener, {
+  local listener = luajava.override(RecyclerView.OnScrollListener, {
     onScrollStateChanged = function(super, recyclerView, newState)
-      if state == RecyclerView.SCROLL_STATE_IDLE then
+      if newState == RecyclerView.SCROLL_STATE_IDLE then
         Glide.with(activity).resumeRequests()
        else
         Glide.with(activity).pauseRequests()
       end
     end,
     onScrolled = function(super, recyclerView, dx, dy)
+      if not self:isAlive() or not Helpers.UI.isViewAlive(rv) then return end
       if dy > 0 then
         local lastVisible = lm.findLastVisibleItemPosition()
         local totalCount = rv.adapter.itemCount
@@ -74,26 +62,14 @@ local function setupRecyclerView(rv, adapter, onLoadMore)
         end
       end
     end
-  }))
+  })
+  rv.addOnScrollListener(listener)
+  self.scrollListeners = self.scrollListeners or {}
+  self.scrollListeners[#self.scrollListeners + 1] = { view = rv, listener = listener }
 end
 
--- rv/sr 的 Java 引用可能已被 luajava.clear 置空，动画与 refreshing 复位前需确认引用有效
-local function finishRefresh(rv, sr, withAnimation)
-  local function resetRefreshing()
-    if Helpers.UI.isViewAlive(sr) then
-      sr.refreshing = false
-    end
-  end
-
-  if withAnimation and Helpers.UI.isViewAlive(rv) then
-    local animate = rv.animate().alpha(1)
-    animate.duration = 100
-    animate.withEndAction({
-      run = resetRefreshing
-    }).start()
-   else
-    resetRefreshing()
-  end
+local function finishRefresh(sr)
+  if Helpers.UI.isViewAlive(sr) then sr.refreshing = false end
 end
 
 local function isLastItemVisible(rv)
@@ -158,6 +134,8 @@ function M.new(config)
     adapterCreator = config.adapterCreator,
     itemParsers = {},
     onLoad = config.onLoad,
+    emptyTitle = config.emptyTitle,
+    emptySubtitle = config.emptySubtitle,
     prePageCount = config.prePageCount or 0,
     prePageCreator = config.prePageCreator,
     tabClickThrottle = config.tabClickThrottle or false,
@@ -284,21 +262,13 @@ function M:initPage(key, pageType, tabName)
     error("未找到 key 为 " .. tostring(key) .. " 的 itemParser")
   end
 
-  if not rv.adapter then
-    if sr then
-      setupSwipeRefresh(sr, function() self:refresh(key) end)
-    end
-
-    if page.adapter then
-      setupRecyclerView(rv, page.adapter, function()
-        if page.state.canLoad then
-          self.loadFunction(key, false)
-        end
-      end)
-     else
-      error("必须设置适配器")
-    end
-  end
+  if not page.adapter then error("必须设置适配器") end
+  local retry = self:runIfAlive(function() self:refresh(key) end)
+  if sr then setupSwipeRefresh(sr, retry) end
+  setupRecyclerView(self, rv, page.adapter, function()
+    if page.state.canLoad and #page.data > 0 then self.loadFunction(key, false) end
+  end)
+  page.skeleton = ListSkeleton.attach(rv, page.adapter, retry, self.emptyTitle, self.emptySubtitle)
 
   if not self.loadFunction then
     self:setupLoadFunction()
@@ -335,7 +305,12 @@ function M:setupLoadFunction()
     -- 获取请求 URL（优先使用分页 URL，否则使用 baseUrlGetter）
     local url = self:getRequestUrl(key, isRefresh, state)
 
+    local rv, sr = self:getPageView(key)
+    if not rv then return end
     if self.needLogin and not requireLogin() then
+      state.loadPrev = false
+      finishRefresh(sr)
+      page.skeleton:finish(#page.data, "请登录后使用")
       return
     end
 
@@ -349,139 +324,111 @@ function M:setupLoadFunction()
       url, headers = self.urlProcessor(url, headers)
     end
 
-    local rv, sr = self:getPageView(key)
-    if not rv then return end
-
     local adapter = page.adapter
-    if not adapter then
-      error("页面 " .. tostring(key) .. " 的适配器为空")
-    end
-
-    -- 请求前置位加载态：回调可能被同步执行（如签名失败直接回调 401），
-    -- 回调里对 canLoad / refreshing 的恢复必须是最终值
-    if isRefresh or state.isFirstLoad then
-      if sr then
-        sr.refreshing = true
-      end
+    if #page.data == 0 then
+      page.skeleton:show()
+      finishRefresh(sr)
+     elseif isRefresh and sr then
+      sr.refreshing = true
     end
     state.canLoad = false
 
-    NetWork.get(url, headers, self:runIfAlive(function(code, content)
-      if code ~= 200 then
-        state.loadPrev = false
-        state.canLoad = true
-        finishRefresh(rv, sr)
-        tip("加载失败")
-        return
-      end
+    local function fail(message)
+      state.canLoad = true
+      finishRefresh(sr)
+      page.skeleton:finish(#page.data, message)
+      if #page.data > 0 then tip(message) end
+    end
 
+    local function parse(data)
+      local items = data.data or { data }
+      local blockWords = getBlockWords()
+      local parsed = {}
+      for _, item in ipairs(items) do
+        local title = item.title or item.question and item.question.title or ""
+        local preview = item.excerpt or item.content or ""
+        if not Pipeline.containsBlocked(tostring(title) .. tostring(preview), blockWords) then
+          self.itemParsers[key](item, parsed)
+        end
+      end
+      return parsed
+    end
+
+    local completed = false
+    local callback = self:runIfAlive(function(code, content)
+      if completed or page.state ~= state then return end
+      completed = true
       state.loadPrev = false
-      -- 接口可能 200 返回非 JSON（HTML 错误页）：裸 decode 抛错会把
-      -- finishRefresh 一起跳过，刷新转圈永不复位
+      if code == 401 then return fail("请登录后重试") end
+      if code == 403 then return fail("暂无查看权限") end
+      if code == 404 then return fail("内容不存在或已移除") end
+      if code ~= 200 then return fail("请检查网络连接后重试") end
       local ok, data = pcall(json.decode, content)
-      if not ok or type(data) ~= "table" then
-        state.canLoad = true
-        finishRefresh(rv, sr)
-        tip("数据解析失败")
-        return
+      if not ok or type(data) ~= "table" then return fail("数据解析失败") end
+      local parsed, items = pcall(parse, data)
+      if not parsed then
+        print("[PageTool] " .. tostring(items))
+        return fail("数据解析失败")
       end
 
-      local function update()
-        if isRefresh then
-          clearTable(page.data)
-          adapter.notifyDataSetChanged()
-          self:resetPageState(page)
-        end
-
-        if data.paging then
-          state.isEnd = data.paging.is_end
-          state.prevUrl = data.paging.previous
-          state.nextUrl = data.paging.next
-          state.canLoad = not state.isEnd
-         else
-          state.isEnd = true
-          state.canLoad = false
-        end
-
-        local isFirst = state.isFirstLoad
-        state.isFirstLoad = false
-
-        if state.needCheckFullPage and Helpers.UI.isViewAlive(self.contentView) then
-          self.contentView.postDelayed({
-            run = self:runIfAlive(function()
-              if not Helpers.UI.isViewAlive(rv) then return end
-              if isLastItemVisible(rv) and state.canLoad then
-                self.loadFunction(key, loadPrev, false)
-               else
-                state.needCheckFullPage = false
-              end
-            end)
-          }, 50)
-        end
-
-        local oldCount = #page.data
-        local parser = self.itemParsers[key]
-        if not parser then
-          error("解析器缺失: " .. tostring(key))
-        end
-        local items = data.data or { data }
-
-        local blockWords = getBlockWords()
-        for _, item in ipairs(items) do
-          local title = item.title or item.question and item.question.title or ""
-          local preview = item.excerpt or item.content or ""
-          local contentText = tostring(title) .. tostring(preview)
-          if not hasBlockWord(contentText, blockWords) then
-            parser(item, page.data)
-          end
-        end
-
-        -- onLoad 在本页解析完成后调用，回调内可见已写入 page.data 的条目；
-        -- oldCount 取自解析之前，onLoad 自己插入的条目也落在插入通知区间内
-        if self.onLoad then
-          self.onLoad(data, page.data, key, isFirst)
-        end
-
-        if state.isEnd then
-          tip("没有新内容了")
-        end
-
-        if isRefresh then
-          adapter.notifyDataSetChanged()
-          finishRefresh(rv, sr, true)
-         else
-          if oldCount > 0 then
-            adapter.notifyItemRangeInserted(oldCount, #page.data - oldCount)
-           else
-            adapter.notifyDataSetChanged()
-          end
-          if sr then
-            sr.refreshing = false
-          end
-        end
+      if isRefresh then
+        clearTable(page.data)
+        self:resetPageState(page)
+      end
+      local oldCount = #page.data
+      for _, item in ipairs(items) do page.data[#page.data + 1] = item end
+      local paging = type(data.paging) == "table" and data.paging or nil
+      state.isEnd = not paging or paging.is_end == true
+      state.prevUrl = paging and paging.previous
+      state.nextUrl = paging and paging.next
+      state.canLoad = not state.isEnd
+      local isFirst = state.isFirstLoad
+      state.isFirstLoad = false
+      if self.onLoad then self.onLoad(data, page.data, key, isFirst) end
+      if not self:isAlive() or page.state ~= state then return end
+      local count = #page.data
+      finishRefresh(sr)
+      page.skeleton:finish(count)
+      if isRefresh or oldCount == 0 then
+        adapter.notifyDataSetChanged()
+       elseif count > oldCount then
+        adapter.notifyItemRangeInserted(oldCount, count - oldCount)
+       elseif state.isEnd then
+        tip("没有新内容了")
       end
 
-      if isRefresh and Helpers.UI.isViewAlive(rv) then
-        local animate = rv.animate().alpha(0)
-        animate.duration = 100
-        animate.withEndAction({
-          run = self:runIfAlive(update)
-        }).start()
-       else
-        update()
+      if state.needCheckFullPage and state.canLoad and count > oldCount then
+        rv.postDelayed({
+          run = self:runIfAlive(function()
+            if page.state ~= state or not Helpers.UI.isViewAlive(rv) then return end
+            if isLastItemVisible(rv) and state.canLoad then
+              self.loadFunction(key, false, false)
+             else
+              state.needCheckFullPage = false
+            end
+          end)
+        }, 50)
       end
-    end))
+    end)
+    if NetWork.get(url, headers, callback) == false then callback(-1) end
   end
 end
 
 --- 获取请求 URL
 function M:getRequestUrl(key, isRefresh, state)
-  -- 优先使用分页 URL（prevUrl/nextUrl）
+  -- 优先使用分页 URL（prevUrl/nextUrl）；只有初始 URL 是 www 时才统一到 www。
+  local initialUrl = nil
+  if self.baseUrlsGetter then
+    local urls = self.baseUrlsGetter()
+    initialUrl = type(urls) == "table" and urls[key] or nil
+   elseif self.baseUrlGetter then
+    initialUrl = self.baseUrlGetter(key)
+  end
   if state.loadPrev and state.prevUrl and state.prevUrl ~= "" then
-    return state.prevUrl
+    return NetWork.normalizeZhihuUrl(state.prevUrl, initialUrl)
   end
   if not isRefresh and state.nextUrl and state.nextUrl ~= "" then
-    return state.nextUrl
+    return NetWork.normalizeZhihuUrl(state.nextUrl, initialUrl)
   end
 
   -- 没有分页 URL 时，使用 baseUrlGetter 获取初始 URL
@@ -603,7 +550,7 @@ function M:setOnTabListener(callback)
 
   callback = callback or function() end
 
-  self.tabLayout.addOnTabSelectedListener(luajava.createProxy(TabLayout.OnTabSelectedListener, {
+  self.tabListener = luajava.createProxy(TabLayout.OnTabSelectedListener, {
     onTabSelected = function(tab)
       local pos = tab.position
       local key = self.pageKeys[pos + 1]
@@ -628,7 +575,8 @@ function M:setOnTabListener(callback)
         self:refresh(key)
       end)
     end
-  }))
+  })
+  self.tabLayout.addOnTabSelectedListener(self.tabListener)
   return self
 end
 
@@ -640,9 +588,7 @@ function M:throttleTabClick(key, action)
 
   if self.tabThrottleFlags[key] then
     self.tabThrottleFlags[key] = false
-    Helpers.UI.runDelayed(1050, self:runIfAlive(function()
-      self.tabThrottleFlags[key] = true
-    end))
+    self:later(1050, function() self.tabThrottleFlags[key] = true end)
     action()
   end
 end
@@ -677,7 +623,10 @@ function M:clearPage(key)
   key = self:_getKey(key)
   local page = self.pages[key]
   if page then
-    self:resetPageState(page)
+    page.state = copyTable(DEFAULT_PAGE_STATE)
+    page.skeleton:hide()
+    local _, sr = self:getPageView(key)
+    finishRefresh(sr)
     clearTable(page.data)
     if page.adapter then
       page.adapter.notifyDataSetChanged()
@@ -751,7 +700,23 @@ function M:getPageView(key)
 end
 
 function M:destroy()
+  if self.isDestroyed then return end
   self.isDestroyed = true
+  for _, page in pairs(self.pages) do
+    if page.skeleton then page.skeleton:destroy() end
+  end
+  if self.scrollListeners then
+    for _, entry in ipairs(self.scrollListeners) do
+      if Helpers.UI.isViewAlive(entry.view) then
+        entry.view.removeOnScrollListener(entry.listener)
+      end
+    end
+    self.scrollListeners = nil
+  end
+  if self.tabListener and Helpers.UI.isViewAlive(self.tabLayout) then
+    self.tabLayout.removeOnTabSelectedListener(self.tabListener)
+  end
+  self.tabListener = nil
   self.pages = nil
   self.viewIds = nil
   self.pageKeys = nil

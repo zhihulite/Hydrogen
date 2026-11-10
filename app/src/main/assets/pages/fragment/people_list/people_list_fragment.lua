@@ -1,58 +1,64 @@
 -- pages/fragment/people_list/people_list_fragment.lua
--- 用户列表 Fragment
+-- 用户关系与当前账号的屏蔽列表筛选
+
+import "android.view.View"
 
 local SimpleListFragment = require("pages.fragment.base.simple_list_fragment")
 local PeopleListModel = require("models.user.people_list_model")
 
--- 菜单切换列表类型时对应的页面标题
-local TYPE_TITLES = {
-  followers = "粉丝列表",
-  followees = "关注列表",
-  block_all = "全部黑名单",
-  block_walle = "瓦力黑名单",
+local TYPES = {
+  { key = "followers", name = "粉丝", title = "粉丝列表" },
+  { key = "followees", name = "关注", title = "关注列表" },
+  { key = "block_all", name = "屏蔽用户", title = "屏蔽用户列表" },
+  { key = "block_walle", name = "瓦力黑名单", title = "瓦力黑名单" },
 }
 
-local PeopleListFragment = Extensions.Class(SimpleListFragment)
-
-function PeopleListFragment:ctor()
-  self.title = nil
-  self.model = nil
-end
+local PeopleListFragment = Extensions.Class(SimpleListFragment, { "people_list" })
 
 function PeopleListFragment:onCreate(params)
-  self.title = params.title or "用户列表"
-
   local listType = params.type or "followers"
-  self.model = PeopleListModel(params.id, listType)
-
-  self:updateMenu()
+  local userId = params.id == "self" and Extensions.Account.getUserId() or params.id
+  self.model = PeopleListModel(userId, listType)
+  self.title = params.title or "用户列表"
+  self.menuItems = { { title = "刷新", click = function() self:refresh() end } }
 end
 
-function PeopleListFragment:updateMenu()
-  local items = {}
-  if self.model.listType == "followers" or self.model.listType == "followees" then
-    items = {
-      { title = "粉丝列表", click = function() self:switchType("followers") end },
-      { title = "关注列表", click = function() self:switchType("followees") end },
-    }
-   elseif self.model.listType:find("block") then
-    items = {
-      { title = "全部黑名单", click = function() self:switchType("block_all") end },
-      { title = "瓦力黑名单", click = function() self:switchType("block_walle") end },
-    }
-  end
-
-  self.menuItems = items
+function PeopleListFragment:initLayout()
+  self.root_view = loadlayout(Layouts.pages.people_list.main, self.views)
 end
 
-function PeopleListFragment:switchType(newType)
-  if self.model.listType == newType then return true end
-  self.model:setListType(newType)
-  self.title = TYPE_TITLES[newType] or self.title
-  if self.views and self.views.toolbar then
-    self.views.toolbar.title = self.title
+function PeopleListFragment:initViews()
+  local views = self.views
+  local listType = self.model.listType
+  if listType == "voter" then
+    views.filter_scroll.visibility = View.GONE
+   else
+    local ownList = self.model.userId == Extensions.Account.getUserId()
+    for _, option in ipairs(TYPES) do
+      local isBlock = option.key:find("block") ~= nil
+      if not isBlock or ownList or listType:find("block") then
+        local chip = Helpers.MaterialWidgets.Chip_Suggestion(activity)
+        chip.text = option.name
+        chip.typeface = Fonts.medium
+        -- 点击只触发动作，不保留选中态
+        chip.checkable = false
+        chip.ensureMinTouchTargetSize = true
+        views.filters.addView(chip)
+        if listType == option.key then self.title = option.title end
+        chip.onClick = function()
+          -- 重复点击当前项时刷新列表
+          if self.model.listType == option.key then
+            self:refresh()
+            return
+          end
+          self.title = option.title
+          views.toolbar.title = self.title
+          self.model:setListType(option.key)
+        end
+      end
+    end
   end
-  return true
+  SimpleListFragment.initViews(self)
 end
 
 return PeopleListFragment

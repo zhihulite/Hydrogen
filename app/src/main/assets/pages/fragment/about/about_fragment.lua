@@ -1,22 +1,15 @@
 -- pages/fragment/about/about_fragment.lua
 -- 关于页面 Fragment
 
+import "android.view.View"
 import "android.content.Intent"
 import "android.net.Uri"
-import "com.google.android.material.dialog.MaterialAlertDialogBuilder"
 
 local BaseFragment = require("pages.base.base_fragment")
 local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
-local SafeLinearLayoutManager = luajava.bindClass("com.hydrogen.SafeLinearLayoutManager")
+local SafeLinearLayoutManager = luajava.bindClass("io.github.zhihulite.hydrogen.SafeLinearLayoutManager")
 
 local AboutFragment = Extensions.Class(BaseFragment)
-
-local appInfo = {
-  name = AppInfo.name,
-  versionName = AppInfo.versionName,
-  versio = AppInfo.version,
-  message = "让每次点击都有意义",
-}
 
 local developers = {
   { name = "没想到一个名字", qq = 1906327347, message = "维护者之一" },
@@ -27,15 +20,13 @@ local developers = {
   { name = "NullCola", message = "绘制矢量图标", avatar = "https://cdn5.telesco.pe/file/dIqKSocvTeoZyC6H62pJklUCeE-CdACKaKdoOnYAh4NEqsN8j3eGPjfIapUf4g12wPfuR436kvf4FpgUd7RWb98pXDO-sIEVo3vjGSn1HpicBdLghGPA8Cojhq4kQ7MfAtYLB1DtNsGygXP2uiAUkY5tMhpK6oTLYM4MhBlQqs0LfuZf3mlShf1Gc4gPCk1AcZ9AOZMVqq9UXy_lObNlfvjvWg32L5Oe5SXOd89xdeoIYZh6CIF3WxWX63AZoybG-Uw3UclcmYNit1FDyc3GHIWVFvlY3Fx8qiFUDH18GIW-6dTDDhPlVhMBRUcjDD-U7Qrlw3FT-H2aSjsouzfhBA.jpg", url = "https://t.me/NullCola" },
 }
 
-local agreements = {
-  { title = "用户协议", name = "user_agreement" },
-  { title = "隐私政策", name = "privacy_policy" },
-}
+local agreements = Constants.Agreements
 
 local moreItems = {
-  { title = "GitHub", url = "https://github.com/zhihulite/Hydrogen" },
-  { title = "更新日志", url = "https://zhihulite.github.io/update.html" },
-  { title = "反馈", route = "feedback" },
+  { title = "项目主页", summary = "GitHub", icon = "twotone_open_in_new", route = "https://github.com/zhihulite/Hydrogen" },
+  { title = "更新日志", icon = "twotone_history", route = "https://zhihulite.github.io/update.html" },
+  { title = "开源许可", icon = "twotone_list_alt", route = "open_source" },
+  { title = "反馈", icon = "twotone_message", route = "feedback" },
 }
 
 function AboutFragment:ctor()
@@ -70,15 +61,15 @@ function AboutFragment:buildAboutData()
   self.items = {}
 
   table.insert(self.items, { type = "header" })
-
-  table.insert(self.items, { type = "title", title = "关于软件" })
-  table.insert(self.items, {
-    type = "item",
-    title = "当前版本",
-    summary = string.format("%s (%s)", appInfo.versionName, tostring(AppInfo.version)),
-    route = "check_update",
-    arrow = true,
-  })
+  for _, item in ipairs(moreItems) do
+    table.insert(self.items, {
+      type = "item",
+      title = item.title,
+      summary = item.summary,
+      route = item.route,
+      icon = item.icon,
+    })
+  end
 
   if #agreements > 0 then
     table.insert(self.items, { type = "title", title = "协议" })
@@ -88,7 +79,7 @@ function AboutFragment:buildAboutData()
         title = agreement.title,
         route = "agreement",
         data = agreement,
-        arrow = true,
+        icon = agreement.title == "隐私政策" and "twotone_lock" or "twotone_book",
       })
     end
   end
@@ -104,25 +95,6 @@ function AboutFragment:buildAboutData()
       avatar = dev.avatar or self:getQQAvatarUrl(dev.qq),
       route = route,
     })
-  end
-
-  table.insert(self.items, {
-    type = "item",
-    title = "开源许可",
-    route = "open_source",
-    arrow = true,
-  })
-
-  if #moreItems > 0 then
-    table.insert(self.items, { type = "title", title = "更多内容" })
-    for _, item in ipairs(moreItems) do
-      table.insert(self.items, {
-        type = "item",
-        title = item.title,
-        route = item.route or item.url,
-        arrow = true,
-      })
-    end
   end
 end
 
@@ -154,40 +126,21 @@ function AboutFragment:initListView()
       end
     end,
     onBind = function(views, item, position, holder)
-      if item.title then
-        views.title.text = item.title or ""
+      if item.type == "header" then
+        views.version.onClick = function() AppInfo.showUpdateDialog(true) end
+        return
       end
-
-      if item.summary then
-        views.summary.text = item.summary
-        views.summary.visibility = View.VISIBLE
-       elseif views.summary then
-        views.summary.visibility = View.GONE
-      end
-
+      views.title.text = item.title
+      if item.type == "title" then return end
+      views.summary.text = item.summary or ""
+      views.summary.visibility = item.summary and View.VISIBLE or View.GONE
       if item.type == "item" then
-        views.arrow.visibility = item.arrow == false and View.GONE or View.VISIBLE
-       elseif views.arrow then
-        views.arrow.visibility = View.GONE
-      end
-
-      if item.type == "developer" then
-        if item.route and (item.route:find("^http") or item.route:find("^qq://")) then
-          views.external_icon.visibility = View.VISIBLE
-         else
-          views.external_icon.visibility = View.GONE
-        end
-      end
-
-      if item.avatar then
+        views.leading_icon.imageBitmap = Helpers.Static.materialIcon(item.icon)
+        views.arrow.visibility = View.VISIBLE
+       elseif item.avatar then
         Helpers.Image.load(views.avatar, item.avatar, { circle = true })
       end
-
-      if views.card then
-        views.card.onClick = function()
-          self:onItemClick(item)
-        end
-      end
+      views.card.onClick = function() self:onItemClick(item) end
     end
   })
 
@@ -198,14 +151,12 @@ end
 function AboutFragment:onItemClick(item)
   if not item.route then return end
 
-  if item.route == "check_update" then
-    AppInfo.showUpdateDialog(true)
-   elseif item.route == "agreement" then
+  if item.route == "agreement" then
     self:showAgreement(item.data)
    elseif item.route == "open_source" then
-    Router.go("open_source")
+    Router.go(Routes.open_source)
    elseif item.route == "feedback" then
-    Router.go("feedback")
+    Router.go(Routes.feedback)
    elseif item.route:find("^qq://") then
     -- 打开 QQ 对应对话
     local qq = item.route:gsub("qq://", "")
@@ -241,11 +192,11 @@ end
 
 function AboutFragment:showHtmlDialog(title, content)
   local views = {}
-  MaterialAlertDialogBuilder(activity)
-  .setTitle(title)
-  .setView(loadlayout(Layouts.dialogs.html_dialog, views))
-  .setPositiveButton("关闭", nil)
-  .show()
+  Helpers.MaterialDialog.show({
+    title = title,
+    view = loadlayout(Layouts.dialogs.html_dialog, views),
+    positiveText = "关闭",
+  })
   views.content.text = fromHtml(content)
 end
 

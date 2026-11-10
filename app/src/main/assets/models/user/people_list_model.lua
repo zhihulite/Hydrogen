@@ -1,6 +1,8 @@
 -- models/user/people_list_model.lua
 -- 用户列表 - PageToolModel（单页）
 
+import "android.view.View"
+
 local PageToolModel = require("models.base.page_tool_model")
 local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
 local UserModel = require("models.user.user_model")
@@ -116,17 +118,21 @@ function PeopleListModel:createAdapter(dataList)
       return SimpleRecyclerAdapter.inflate(Layouts.cards.people_list)
     end,
     onBind = function(views, item, position, holder, adapter)
-      views.title.text = item.title or ""
+      views.title.text = htmlToText(item.title)
       views.preview.text = item.preview or ""
       Helpers.Image.load(views.avatar, item.avatarUrl)
 
+      local isVoter = self.listType == "voter"
+      local hasAction = not isVoter and item.id ~= Extensions.Account.getUserId()
+      if isVoter then views.preview.text = item.actionText .. "  ·  " .. item.preview end
+      views.action_btn.visibility = hasAction and View.VISIBLE or View.GONE
       views.action_btn.text = item.actionText or ""
       views.action_btn.onClick = function()
         self:onActionClick(item, position, adapter)
       end
 
       views.card.onClick = function()
-        Router.go("people", { id = item.id }, { sharedElement = views.card })
+        Router.go(Routes.people, { id = item.id }, { sharedElement = views.card })
       end
     end,
   })
@@ -151,7 +157,8 @@ function PeopleListModel:toggleAction(item, position, adapter, cfg)
   self.userModel:setUserId(item.id)
   local active = item[cfg.field]
 
-  local function callback(success)
+  local callback = self:runIfAlive(function(success)
+    if self:getItems()[position + 1] ~= item then return end
     if success then
       item[cfg.field] = not active
       item.actionText = item[cfg.field] and cfg.onText or cfg.offText
@@ -161,7 +168,7 @@ function PeopleListModel:toggleAction(item, position, adapter, cfg)
      else
       tip(active and cfg.offFail or cfg.onFail)
     end
-  end
+  end)
 
   self.userModel[active and cfg.doOff or cfg.doOn](self.userModel, callback)
 end

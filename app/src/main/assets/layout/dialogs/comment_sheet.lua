@@ -1,17 +1,10 @@
 -- layout/dialogs/comment_sheet.lua
 -- 评论底部弹出面板布局
 
+import "com.google.android.material.button.MaterialButton"
 import "androidx.appcompat.widget.LinearLayoutCompat"
-import "androidx.appcompat.widget.AppCompatImageView"
 import "androidx.recyclerview.widget.RecyclerView"
 import "com.google.android.material.appbar.MaterialToolbar"
-import "com.google.android.material.card.MaterialCardView"
-import "android.view.View"
-import "com.google.android.material.chip.Chip"
-
-local L = Helpers.Layout
-
-local colors = AppTheme.colors
 
 return {
   LinearLayoutCompat,
@@ -22,8 +15,34 @@ return {
     MaterialToolbar,
     id = "toolbar",
     layout_width = "fill",
-    layout_height = "wrap",
+    layout_height = "64dp",
     title = "评论",
+  },
+  {
+    LinearLayoutCompat,
+    id = "sort_chips",
+    orientation = "horizontal",
+    layout_width = "fill",
+    layout_height = "48dp",
+    paddingStart = AppSpacing.lg,
+    paddingEnd = AppSpacing.lg,
+    {
+      Helpers.MaterialWidgets.Chip_Suggestion,
+      id = "sort_score",
+      layout_width = "wrap",
+      layout_height = "wrap",
+      text = "默认排序",
+      textSize = AppTextStyle.labelLarge.size,
+    },
+    {
+      Helpers.MaterialWidgets.Chip_Suggestion,
+      id = "sort_ts",
+      layout_width = "wrap",
+      layout_height = "wrap",
+      text = "最新发布",
+      textSize = AppTextStyle.labelLarge.size,
+      layout_marginStart = AppSpacing.sm,
+    },
   },
   {
     RecyclerView,
@@ -36,39 +55,13 @@ return {
     paddingBottom = "4dp",
   },
   {
-    MaterialCardView,
+    Helpers.MaterialWidgets.Button_Tonal_Medium_Round,
     id = "bottom_card",
     layout_width = "fill",
-    layout_height = "wrap_content",
-    layout_margin = AppSpacing.lg,
-    clickable = true,
-    focusable = true,
-    {
-      LinearLayoutCompat,
-      orientation = "horizontal",
-      layout_width = "fill",
-      layout_height = "wrap_content",
-      padding = "12dp",
-      gravity = "center_vertical",
-      {
-        AppCompatImageView,
-        layout_width = "24dp",
-        layout_height = "24dp",
-        layout_marginRight = AppSpacing.lg,
-        imageBitmap = Helpers.Static.materialIcon("twotone_edit"),
-        colorFilter = colors.onSurfaceVariant,
-      },
-      L.text(nil, AppTextStyle.bodyMedium, "写评论...", {
-        textColor = colors.onSurfaceVariant,
-        layout_weight = 1,
-      }),
-      {
-        AppCompatImageView,
-        layout_width = "24dp",
-        layout_height = "24dp",
-        imageBitmap = Helpers.Static.materialIcon("twotone_add_circle"),
-        colorFilter = colors.onSurfaceVariant,
-      },
-    },
+    layout_height = "56dp",
+    layout_margin = AppSpacing.xl,
+    text = "写评论",
+    iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START,
+    icon = Helpers.Static.materialDrawable("twotone_edit", 24, true),
   },
 }

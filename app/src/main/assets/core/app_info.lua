@@ -1,30 +1,14 @@
 -- core/app_info.lua
 -- app信息管理
 
-import "com.google.android.material.dialog.MaterialAlertDialogBuilder"
 
 local M = {}
 
 M.name = "Hydrogen"
-M.versionName = "new"
-M.version = 0.614
 M.packageName = activity.packageName
-
-function M.getName()
-  return M.name
-end
-
-function M.getVersionName()
-  return M.versionName
-end
-
-function M.getVersion()
-  return M.version
-end
-
-function M.getPackageName()
-  return M.packageName
-end
+local packageInfo = activity.packageManager.getPackageInfo(activity.packageName, 0)
+M.versionName = packageInfo.versionName
+M.versionCode = packageInfo.versionCode
 
 function M.getIgnoredVersion()
   return Extensions.Config.getString(Constants.SharedDataKeys.IGNORED_VERSION, "")
@@ -40,6 +24,27 @@ end
 
 local isChecking = false
 
+--- 比较版本名，remote 大于 local 时返回 true
+--- @param remote string 远端版本名
+--- @param localVersion string 本地版本名
+--- @return boolean
+local function compareVersionName(remote, localVersion)
+  local function parts(v)
+    local list = {}
+    for n in tostring(v):gmatch("%d+") do
+      list[#list + 1] = tonumber(n)
+    end
+    return list
+  end
+
+  local a, b = parts(remote), parts(localVersion)
+  for i = 1, math.max(#a, #b) do
+    local x, y = a[i] or 0, b[i] or 0
+    if x ~= y then return x > y end
+  end
+  return false
+end
+
 --- 检查更新
 --- @param callback function|nil 回调 (hasNew, msg, result)
 --- @param silent boolean|nil true 时只回调、不弹提示
@@ -51,37 +56,33 @@ function M.checkUpdate(callback, silent)
 
   isChecking = true
 
-  local update_api = "https://gitee.com/api/v5/repos/huaji110/huajicloud/contents/zhihu_hydrogen.html?access_token=abd6732c1c009c3912cbfc683e10dc45"
-
-  -- 更新接口在 gitee 域名，显式传一张独立请求头；_G.Headers.defaultHead 带的是
-  -- zhihu.com 的登录 cookie，不能随更新请求外发
-  local started = NetWork.get(update_api, { ["User-Agent"] = "Hydrogen" }, function(code, content)
+  local update_api = "https://api.github.com/repos/zhihulite/Hydrogen/releases/latest"
+  local started = NetWork.get(update_api, { ["User-Agent"] = "Hydrogen", ["Accept"] = "application/vnd.github+json" }, function(code, content)
     isChecking = false
     if code ~= 200 then
-      if not silent then
-        tip("检测更新失败，请检查网络连接")
-      end
+      if not silent then tip("检测更新失败，请检查网络连接") end
       return
     end
 
-    local ok, data = pcall(json.decode, content)
-    if not ok or not data or not data.content then
-      if not silent then
-        tip("解析更新信息失败")
-      end
+    local ok, release = pcall(json.decode, content)
+    if not ok or type(release) ~= "table" or not release.tag_name then
+      if not silent then tip("解析更新信息失败") end
       return
     end
 
-    local decoded = Extensions.Crypto.base64Decode(data.content)
+    local updateVersion = release.tag_name:match("v([%d%.]+)")
+    local updateVersionName = updateVersion or release.name or release.tag_name
+    local updateInfo = release.body or "暂无更新说明"
+    local updateUrl = release.html_url
+    local assets = release.assets or {}
+    for _, asset in ipairs(assets) do
+      if type(asset.name) == "string" and asset.name:match("%.apk$") and asset.browser_download_url then
+        updateUrl = asset.browser_download_url
+        break
+      end
+    end
 
-    local updateVersion = decoded:match("updateversioncode=(%d+%.%d+),updateversioncode")
-    local updateVersionName = decoded:match("updateversionname=(.+),updateversionname")
-    local updateInfo = decoded:match("updateinfo=(.+),updateinfo")
-    local updateUrl = decoded:match("updateurl=(.+),updateurl")
-
-    local currentVersion = M.getVersion()
-    local remoteVersion = tonumber(updateVersion)
-    local hasNewVersion = remoteVersion ~= nil and remoteVersion > currentVersion
+    local hasNewVersion = updateVersion ~= nil and compareVersionName(updateVersion, M.versionName)
     if callback then
       callback(hasNewVersion, hasNewVersion and "发现新版本" or "已是最新版本", {
         hasNew = hasNewVersion,
@@ -113,27 +114,28 @@ function M.showUpdateDialog(force)
           return
         end
       end
-      local versionStr = result.versionName and string.format("%s (%s)", result.versionName, result.version) or result.version
+      local versionStr = result.versionName or result.version
       local message = string.format("发现新版本 %s\n\n%s", versionStr, result.info or "")
 
-      local builder = MaterialAlertDialogBuilder(activity)
-      .setTitle("发现新版本")
-      .setMessage(message)
-      .setPositiveButton("立即更新", { onClick = function()
+      local opts = {
+        title = "发现新版本",
+        message = message,
+        positiveText = "立即更新",
+        onPositive = function()
           if result.url then
             Helpers.UI.openUrl(result.url)
           end
-      end })
-      .setNegativeButton("取消", nil)
-
+        end,
+        negativeText = "取消",
+      }
       if not force then
-        builder.setNeutralButton("忽略此版本", { onClick = function()
-            M.setIgnoredVersion(result.version)
-            tip("已忽略版本 " .. versionStr)
-        end })
+        opts.neutralText = "忽略此版本"
+        opts.onNeutral = function()
+          M.setIgnoredVersion(result.version)
+          tip("已忽略版本 " .. versionStr)
+        end
       end
-
-      builder.show()
+      Helpers.MaterialDialog.show(opts)
      else
       -- 已是最新版本，只有手动检查才提示
       if force then

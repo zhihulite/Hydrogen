@@ -1,16 +1,49 @@
 -- models/user/people_more_model.lua
 -- 用户更多内容 - PageToolModel（支持分页）
 
+import "android.view.View"
+
 local PageToolModel = require("models.base.page_tool_model")
 local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
 
+local CollectionTabModel = require("models.collection.collection_tab_model")
 local PeopleMoreModel = Extensions.Class(PageToolModel)
+
+local ICONS = {
+  collection = "twotone_folder",
+  column = "twotone_book",
+  video_collection = "twotone_image",
+  zvideo = "twotone_image",
+  topic = "twotone_bubble_chart",
+}
 
 function PeopleMoreModel:ctor(userId, moreType)
   self.userId = tostring(userId)
   self.moreType = moreType or ""
   self.requestHeadKey = Constants.RequestHeadKeys.APP
   self.needLogin = false
+end
+
+function PeopleMoreModel:getTabConfigs()
+  return {
+    { key = "created", name = self.showFollowed and "关注的收藏夹" or "收藏夹" },
+    { key = "column", name = "专栏" },
+    { key = "videos", name = "视频合集" },
+  }
+end
+
+function PeopleMoreModel:getInitialUrls()
+  local collections = CollectionTabModel.getInitialUrls(self)
+  return {
+    created = self.showFollowed and collections.followed or collections.created,
+    column = "https://api.zhihu.com/people/" .. self.userId .. "/following_columns?limit=20",
+    videos = "https://api.zhihu.com/zvideo-collections/members/" .. self.userId .. "/collections?limit=10",
+  }
+end
+
+function PeopleMoreModel:getRequestHeaders(key)
+  if key == "created" then return Headers[Constants.RequestHeadKeys.DEFAULT_HEAD] end
+  return PageToolModel.getRequestHeaders(self, key)
 end
 
 function PeopleMoreModel:getInitialUrl()
@@ -43,8 +76,15 @@ function PeopleMoreModel:getInitialUrl()
   return ""
 end
 
-function PeopleMoreModel:parseItem(rawItem)
-  if self.moreType:find("视频合集") then
+function PeopleMoreModel:parseItem(rawItem, key)
+  if key == "created" then
+    local item = CollectionTabModel.parseItem(self, rawItem)
+    item.bottomText = string.format("%d 条内容", item.itemCount)
+    if item.isPublic == false then item.bottomText = item.bottomText .. "  ·  私密" end
+    return item
+   elseif key == "column" then
+    return self:parseColumnItem(rawItem)
+   elseif key == "videos" or self.moreType:find("视频合集") then
     return self:parseVideoItem(rawItem)
    elseif self.moreType:find("划线") then
     return self:parseUnderlineItem(rawItem)
@@ -173,14 +213,15 @@ function PeopleMoreModel:createAdapter(dataList)
     onBind = function(views, item, position, holder)
       if isUnderline then
         views.content.text = item.title or ""
-        views.source_title.text = item.preview or ""
+        views.source_title.text = htmlToText(item.preview)
         views.bottom_text.text = item.bottomText or ""
 
         views.card.onClick = function()
           Helpers.ZhihuParser.goUrl(item.url, { sharedElement = views.card })
         end
        else
-        views.title.text = item.title or ""
+        views.icon.imageBitmap = Helpers.Static.materialIcon(ICONS[item.type] or "twotone_list_alt")
+        views.title.text = htmlToText(item.title)
 
         local hasPreview = item.preview and item.preview ~= ""
         views.preview.text = item.preview or ""
@@ -192,7 +233,7 @@ function PeopleMoreModel:createAdapter(dataList)
 
         views.card.onClick = function()
           if item.type == "video_collection" then
-            Router.go("people_more", { id = item.id, title = "视频合集详情" }, { sharedElement = views.card })
+            Router.go(Routes.people_more, { id = item.id, title = "视频合集详情" }, { sharedElement = views.card })
            else
             Helpers.ZhihuParser.go(item.type, { id = item.id }, { sharedElement = views.card })
           end

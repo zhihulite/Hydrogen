@@ -3,7 +3,8 @@
 
 local M = {}
 
-local JsInterface = luajava.bindClass("org.luajvm.android.widget.LuaWebView$JsInterface")
+local JsInterface = luajava.bindClass("io.github.zhihulite.hydrogen.lua.widget.LuaWebView$JsInterface")
+local View = luajava.bindClass("android.view.View")
 
 local moduleCache = {}
 
@@ -103,10 +104,12 @@ function M.addBridge(webView, userSettings)
   local defaultSettings = getDefaultSettings()
 
   local messageListener = nil
+  local destroyed = false
 
   local bridge = luajava.createProxy(JsInterface, {
     -- 单通道：payload 是 JS 侧打包的 {action=..., data=...} JSON 信封
     execute = function(payload)
+      if destroyed then return "" end
       local ok, req = pcall(json.decode, payload)
       if not ok or type(req) ~= "table" then
         return ""
@@ -133,7 +136,10 @@ function M.addBridge(webView, userSettings)
         local code = M.getModuleCode("libs/" .. data)
         if code and code ~= "" then
           activity.runOnUiThread(function()
-            webView.evaluateJavascript(code, nil)
+            if destroyed then return end
+            if Helpers.UI.isViewAlive(webView) then
+              webView.evaluateJavascript(code, nil)
+            end
           end)
         end
         return ""
@@ -142,6 +148,7 @@ function M.addBridge(webView, userSettings)
         return ""
        elseif action == "toast" then
         activity.runOnUiThread(function()
+          if destroyed then return end
           tip(data)
         end)
         return ""
@@ -150,11 +157,13 @@ function M.addBridge(webView, userSettings)
         if not ok or type(decoded) ~= "table" then return "" end
         local index = table.remove(decoded)
         activity.runOnUiThread(function()
-          Router.go("image", { data = decoded, index = index})
+          if destroyed then return end
+          Router.go(Routes.image, { data = decoded, index = index})
         end)
         return ""
        elseif action == "screenshotError" then
         activity.runOnUiThread(function()
+          if destroyed then return end
           tip("截图失败: " .. (data or "未知错误"))
         end)
         return ""
@@ -165,11 +174,13 @@ function M.addBridge(webView, userSettings)
         return ""
        elseif action == "copyText" then
         activity.runOnUiThread(function()
+          if destroyed then return end
           Helpers.UI.copyText(data)
         end)
         return ""
        elseif action == "finishPage" then
         activity.runOnUiThread(function()
+          if destroyed then return end
           Router.back()
         end)
         return ""
@@ -197,6 +208,10 @@ function M.addBridge(webView, userSettings)
     end,
     updateSettings = function(newSettings)
       userSettings = newSettings
+    end,
+    destroy = function()
+      destroyed = true
+      messageListener = nil
     end
   }
 end

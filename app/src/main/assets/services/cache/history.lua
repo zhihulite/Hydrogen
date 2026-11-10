@@ -3,7 +3,7 @@
 
 local M = {}
 
-local HistoryManagerClass = luajava.bindClass("com.hydrogen.history.HistoryManager")
+local HistoryManagerClass = luajava.bindClass("io.github.zhihulite.hydrogen.history.HistoryManager")
 
 local HistoryManager = nil
 local initialized = false

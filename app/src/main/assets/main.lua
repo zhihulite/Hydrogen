@@ -18,11 +18,11 @@ local data = intent.data
 local intentDataUrl = data and data.toString() or nil
 
 local function launchMain()
-  Router.go("main", intentDataUrl and { intentDataUrl = intentDataUrl } or nil)
+  Router.go(Routes.main, intentDataUrl and { intentDataUrl = intentDataUrl } or nil)
 end
 
 local function launchWelcome()
-  Router.go("welcome", intentDataUrl and { intentDataUrl = intentDataUrl } or nil)
+  Router.go(Routes.welcome, intentDataUrl and { intentDataUrl = intentDataUrl } or nil)
 end
 
 if needWelcome() then

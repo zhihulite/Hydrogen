@@ -14,17 +14,16 @@ import "androidx.activity.result.contract.ActivityResultContracts"
 import "androidx.appcompat.widget.LinearLayoutCompat"
 import "androidx.appcompat.widget.PopupMenu"
 import "com.google.android.material.textview.MaterialTextView"
-import "com.google.android.material.dialog.MaterialAlertDialogBuilder"
 import "java.io.File"
 import "java.io.FileInputStream"
-import "org.luajvm.android.widget.LuaWebView"
+import "io.github.zhihulite.hydrogen.lua.widget.LuaWebView"
 
 import "android.webkit.WebChromeClient"
 import "android.webkit.DownloadListener"
 
 local M = {}
 local String = luajava.bindClass("java.lang.String")
-local LuaWebView = luajava.bindClass("org.luajvm.android.widget.LuaWebView")
+local LuaWebView = luajava.bindClass("io.github.zhihulite.hydrogen.lua.widget.LuaWebView")
 local LuaWebViewBridge = require("helpers.luawebview_bridge")
 local mergedModulesJS = LuaWebViewBridge.getMergedModulesJS()
 
@@ -39,15 +38,16 @@ local function downloadFile(url, userAgent, contentDisposition, mimeType, conten
 
   local size = string.format("%.2f", (contentLength or 0) / 1024 / 1024) .. "MB"
 
-  MaterialAlertDialogBuilder(activity)
-  .setTitle("下载文件")
-  .setMessage("文件类型：" .. (mimeType or "未知") .. "\n文件大小：" .. size.. "\n请手动复制链接下载")
-  .setPositiveButton("复制", function()
-    Helpers.UI.copyText(url)
-    tip("复制下载链接成功")
-  end)
-  .setNegativeButton("取消", nil)
-  .show()
+  Helpers.MaterialDialog.show({
+    title = "下载文件",
+    message = "文件类型：" .. (mimeType or "未知") .. "\n文件大小：" .. size .. "\n请手动复制链接下载",
+    positiveText = "复制",
+    onPositive = function()
+      Helpers.UI.copyText(url)
+      tip("复制下载链接成功")
+    end,
+    negativeText = "取消",
+  })
 end
 
 -- 辅助函数：自动判断 MIME 类型
@@ -405,37 +405,39 @@ function M:setWebChromeClient(callbacks)
       end))
     end,
     onJsAlert = function(view, url, message, result)
-      MaterialAlertDialogBuilder(activity)
-      .setTitle(url)
-      .setMessage(message)
-      .setPositiveButton("确定", function() result.confirm() end)
-      .setCancelable(false)
-      .show()
+      Helpers.MaterialDialog.show({
+        title = url,
+        message = message,
+        cancelable = false,
+        onPositive = function() result.confirm() end,
+      })
       return true
     end,
     onJsConfirm = function(view, url, message, result)
-      MaterialAlertDialogBuilder(activity)
-      .setTitle(url)
-      .setMessage(message)
-      .setPositiveButton("确定", function() result.confirm() end)
-      .setNegativeButton("取消", function() result.cancel() end)
-      .setCancelable(false)
-      .show()
+      Helpers.MaterialDialog.show({
+        title = url,
+        message = message,
+        cancelable = false,
+        onPositive = function() result.confirm() end,
+        negativeText = "取消",
+        onNegative = function() result.cancel() end,
+      })
       return true
     end,
     onJsPrompt = function(view, url, message, defaultValue, result)
       local editText = AppCompatEditText(activity)
       editText.text = defaultValue
-      MaterialAlertDialogBuilder(activity)
-      .setTitle(url)
-      .setView(editText)
-      .setMessage(message)
-      .setPositiveButton("确定", function()
-        result.confirm(editText.text)
-      end)
-      .setNegativeButton("取消", function() result.cancel() end)
-      .setCancelable(false)
-      .show()
+      Helpers.MaterialDialog.show({
+        title = url,
+        message = message,
+        view = editText,
+        cancelable = false,
+        onPositive = function()
+          result.confirm(editText.text)
+        end,
+        negativeText = "取消",
+        onNegative = function() result.cancel() end,
+      })
       return true
     end,
     getDefaultVideoPoster = function()
@@ -505,38 +507,37 @@ function M:showSearchDialog()
   if not self:isAlive() then return end
 
   local dialogViews = {}
-  local dialog = MaterialAlertDialogBuilder(activity)
-  .setTitle("搜索")
-  .setView(loadlayout({
-    LinearLayoutCompat, orientation = "vertical", padding = "16dp",
-    { MaterialTextView, text = "输入搜索内容", textIsSelectable = true, layout_marginBottom = "8dp" },
-    { AppCompatEditText, id = "search_input", layout_width = "match_parent", hint = "请输入搜索内容", singleLine = true }
-  }, dialogViews))
-  .setPositiveButton("新搜索", nil)
-  .setNegativeButton("查找", nil)
-  .setNeutralButton("关闭", nil)
-  .show()
-
-  -- 新搜索按钮
-  dialog.getButton(dialog.BUTTON_POSITIVE).onClick = function()
-    local text = dialogViews.search_input and dialogViews.search_input.text or ""
-    if text == "" then
-      tip("请输入搜索内容")
-      return
-    end
-    self:clearMatches()
-    self:findAllAsync(text)
-  end
-
-  -- 查找按钮（弹出菜单）
-  dialog.getButton(dialog.BUTTON_NEGATIVE).onClick = function(view)
-    local popup = PopupMenu(activity, view)
-    local menu = popup.Menu
-    menu.add("上一个").onMenuItemClick = function() self:findNext(false); return true end
-    menu.add("下一个").onMenuItemClick = function() self:findNext(true); return true end
-    menu.add("取消").onMenuItemClick = function() self:clearMatches(); tip("取消成功"); return true end
-    popup.show()
-  end
+  Helpers.MaterialDialog.show({
+    title = "搜索",
+    view = loadlayout({
+      LinearLayoutCompat, orientation = "vertical", padding = "16dp",
+      { MaterialTextView, text = "输入搜索内容", textIsSelectable = true, layout_marginBottom = "8dp" },
+      { AppCompatEditText, id = "search_input", layout_width = "match_parent", hint = "请输入搜索内容", singleLine = true }
+    }, dialogViews),
+    positiveText = "新搜索",
+    -- 新搜索与查找都不关闭对话框
+    onPositive = function()
+      local text = dialogViews.search_input and dialogViews.search_input.text or ""
+      if text == "" then
+        tip("请输入搜索内容")
+        return false
+      end
+      self:clearMatches()
+      self:findAllAsync(text)
+      return false
+    end,
+    negativeText = "查找",
+    onNegative = function(dialog)
+      local popup = PopupMenu(activity, dialog.getButton(dialog.BUTTON_NEGATIVE))
+      local menu = popup.Menu
+      menu.add("上一个").onMenuItemClick = function() self:findNext(false); return true end
+      menu.add("下一个").onMenuItemClick = function() self:findNext(true); return true end
+      menu.add("取消").onMenuItemClick = function() self:clearMatches(); tip("取消成功"); return true end
+      popup.show()
+      return false
+    end,
+    neutralText = "关闭",
+  })
 end
 
 function M:getUrl()
@@ -612,6 +613,7 @@ function M:destroy()
   end
 
   self.isDestroyed = true
+  if self.bridge and self.bridge.destroy then self.bridge:destroy() end
   self.bridge = nil
   if self.webView then
     self.webView.stopLoading()

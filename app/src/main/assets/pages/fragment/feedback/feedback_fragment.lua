@@ -1,11 +1,12 @@
 -- pages/fragment/feedback/feedback_fragment.lua
 -- 反馈页面 Fragment
 
-import "com.google.android.material.divider.MaterialDividerItemDecoration"
+import "android.view.View"
+import "androidx.core.view.ViewCompat"
 
 local BaseFragment = require("pages.base.base_fragment")
 local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
-local SafeLinearLayoutManager = luajava.bindClass("com.hydrogen.SafeLinearLayoutManager")
+local SafeLinearLayoutManager = luajava.bindClass("io.github.zhihulite.hydrogen.SafeLinearLayoutManager")
 
 local FeedbackFragment = Extensions.Class(BaseFragment, {"feedback"})
 
@@ -26,66 +27,80 @@ function FeedbackFragment:initViews()
   local views = self.views
   self:setupEdgeToEdge({
     top = { views.main_container },
-    bottom = { views.recycler_view },
+    bottom = { views.bottom_bar },
   })
   Helpers.UI.setupToolbar(views.toolbar, { title = "反馈" })
+  views.button.onClick = function() self:openGithubIssues() end
   self:initListView()
 end
 
 function FeedbackFragment:buildFeedbackData()
   self.items = {
-    { type = "title", title = "提示", content = " (๑•̀ㅂ•́)و✧ 以下是一些常见问题～ 如果没有你的问题，请滑到底部戳「仍要反馈问题」哦！" },
-    { type = "title", title = "权限", content = " (｡•ᴗ-)✧ Hydrogen 只会申请本地存储权限，用来保存收藏的文章啦～ 用不到的话不授予也完全没问题！" },
-    { type = "title", title = "声明", content = " (￣▽￣)~* 这个应用只是个人兴趣开发，不赚钱，也不是破解版！只是一个简化浏览的小工具～ 付费内容仍需购买，版权归知乎和原作者。绝不会偷窥你的隐私，所有数据都在本地乖乖待着！" },
-    { type = "title", title = "视频无法播放？页面无法加载？", content = " (；′⌒`) 视频或者页面加载不出来？试试升级系统 WebView 或者装个 Chrome 浏览器，然后在设置里点「切换 WebView」就能用 Chrome 内核啦！" },
-    { type = "title", title = "软件有点卡？", content = " (´；ω；`) 因为是基于 LuaJVM 框架跑的，性能有限可能会卡顿，请多担待啦～ 抱歉抱歉！" },
-    { type = "title", title = "为什么出现乱码？", content = " (°ー°〃) 可能是账号被知乎限制登录了… 这种情况只能等平台解封，没有别的办法呢！" },
-    { type = "title", title = "为什么显示不全？", content = " (｡ŏ_ŏ) 知乎在 2024 年 5 月开始对没登录的账号限制看全文了…… 所以未登录时内容会显示不全哦。" },
-    { type = "title", title = "软件安不安全？", content = " (•̤̀ᵕ•̤́) 放心！通过网页登录不会保存你的账号密码，所有信息都是直接问知乎官方要的，安全得很～" },
-    { type = "title", title = "为什么刷新出重复内容", content = " (╥﹏╥) 往上滑是刷新以前的内容，往下滑是加载更多。如果经常重复… 可能得清理缓存或者等下再试试啦！" },
-    { type = "button", title = " (๑•̀ㅂ•́)و✧ 戳我反馈" },
+    { header = true },
+    {
+      title = "为什么显示不全？",
+      icon = "twotone_book",
+      content = "知乎可能会限制未登录用户查看全文。请先登录，付费内容仍需通过官方渠道购买。",
+    },
+    {
+      title = "软件有点卡怎么办？",
+      icon = "twotone_settings",
+      content = "可以在设置中开启简洁动画。加载图片较慢时，试试无图模式。",
+    },
+    {
+      title = "为什么会出现重复推荐？",
+      icon = "twotone_refresh",
+      content = "刷新时可能再次收到看过的内容。可在设置中调整「推荐去重窗口」，设为 0 会关闭去重。",
+    },
+    {
+      title = "为什么需要访问存储？",
+      icon = "twotone_folder",
+      content = "本地保存会使用设备存储空间。访问全部文件权限用于调试，正常浏览无需授权。",
+    },
+    {
+      title = "为什么出现乱码？",
+      icon = "twotone_message",
+      content = "请先在知乎官方页面检查账号是否能正常登录。如果账号受到限制，请按平台提示处理。",
+    },
+    {
+      title = "登录信息如何处理？",
+      icon = "twotone_lock",
+      content = "登录在知乎官方页面完成。应用使用登录状态访问账号内容，详情见关于页的隐私政策。",
+    },
+    {
+      title = "内容版权归谁？",
+      icon = "twotone_list_alt",
+      content = "Hydrogen 是个人兴趣开发的第三方客户端。内容版权归知乎和原作者所有。",
+    },
   }
 end
 
 function FeedbackFragment:initListView()
   local views = self.views
-  if not views.recycler_view then return end
-
-  local titleLayout = Layouts.pages.feedback.items.title_content
-  local buttonLayout = Layouts.pages.feedback.items.button
-
-  local divider = MaterialDividerItemDecoration(activity, SafeLinearLayoutManager.VERTICAL)
-  views.recycler_view.addItemDecoration(divider)
-
   self.adapter = SimpleRecyclerAdapter.new({
     items = self.items,
-    getItemViewType = function(position, item)
-      if item.type == "title" then return 0
-       elseif item.type == "button" then return 1
-      end
-      return 0
-    end,
+    getItemViewType = function(position, item) return item.header and 1 or 0 end,
     onCreateView = function(viewType)
-      if viewType == 0 then
-        return SimpleRecyclerAdapter.inflate(titleLayout)
-       elseif viewType == 1 then
-        return SimpleRecyclerAdapter.inflate(buttonLayout)
+      if viewType == 1 then
+        return SimpleRecyclerAdapter.inflate(Layouts.pages.feedback.items.title_content)
       end
-      return SimpleRecyclerAdapter.inflate(titleLayout)
+      return SimpleRecyclerAdapter.inflate(Layouts.pages.settings.items.item_card)
     end,
-    onBind = function(views, item, position, holder)
-      if item.type == "title" then
-        views.title.text = item.title or ""
-        views.content.text = item.content or ""
-       elseif item.type == "button" then
-        views.button.text = item.title or ""
-        views.button.onClick = function()
-          self:openGithubIssues()
-        end
+    onBind = function(views, item, position, holder, adapter)
+      if item.header then return end
+      views.title.text = item.title
+      views.leading_icon.imageBitmap = Helpers.Static.materialIcon(item.icon)
+      views.summary.text = item.content
+      views.summary.visibility = item.expanded and View.VISIBLE or View.GONE
+      views.arrow.visibility = View.VISIBLE
+      views.arrow.imageBitmap = Helpers.Static.materialIcon(item.expanded and "twotone_expand_less" or "twotone_expand_more")
+      ViewCompat.setStateDescription(views.card, item.expanded and "已展开" or "已收起")
+      views.card.onClick = function()
+        item.expanded = not item.expanded
+        adapter.notifyItemChanged(position)
       end
-    end
+    end,
   })
-
   views.recycler_view.layoutManager = SafeLinearLayoutManager(activity)
   views.recycler_view.adapter = self.adapter
 end

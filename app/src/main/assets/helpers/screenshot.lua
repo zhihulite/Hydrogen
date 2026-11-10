@@ -11,7 +11,6 @@ import "android.graphics.Matrix"
 import "android.graphics.Shader"
 import "android.view.View"
 import "java.io.ByteArrayInputStream"
-import "com.google.android.material.dialog.MaterialAlertDialogBuilder"
 
 local M = {}
 
@@ -121,21 +120,19 @@ function M.composeAndPreview(bmp, opts)
   local previewLayout = loadlayout(Layouts.pages.answer.screenshot_preview, previewIds)
   Helpers.Image.load(previewIds.iv, result)
 
-  local builder = MaterialAlertDialogBuilder(activity)
-  .setTitle("预览")
-  .setView(previewLayout)
-  .setPositiveButton("确认并分享", function()
-    Helpers.UI.shareBitmap(result, opts.fileName or ("screenshot_" .. os.time() .. ".jpg"), opts.shareUrl)
-  end)
-  .setNegativeButton("取消", function()
-    result.recycle()
-  end)
-
-  if opts.onDismiss then
-    builder.setOnDismissListener({ onDismiss = opts.onDismiss })
-  end
-
-  builder.show()
+  Helpers.MaterialDialog.show({
+    title = "预览",
+    view = previewLayout,
+    positiveText = "确认并分享",
+    onPositive = function()
+      Helpers.UI.shareBitmap(result, opts.fileName or ("screenshot_" .. os.time() .. ".jpg"), opts.shareUrl)
+    end,
+    negativeText = "取消",
+    onNegative = function()
+      result.recycle()
+    end,
+    onDismiss = opts.onDismiss,
+  })
 end
 
 return M

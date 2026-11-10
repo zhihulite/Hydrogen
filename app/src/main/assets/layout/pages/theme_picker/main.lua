@@ -4,7 +4,6 @@
 import "androidx.appcompat.widget.LinearLayoutCompat"
 import "com.google.android.material.appbar.MaterialToolbar"
 import "androidx.recyclerview.widget.RecyclerView"
-import "com.google.android.material.button.MaterialButton"
 
 local colors = AppTheme.colors
 
@@ -35,21 +34,19 @@ return {
     layout_width = "fill",
     layout_height = "wrap",
     orientation = "vertical",
-    paddingLeft = AppSpacing.xl,
-    paddingRight = AppSpacing.xl,
+    paddingStart = AppSpacing.xl,
+    paddingEnd = AppSpacing.xl,
     paddingTop = "8dp",
     paddingBottom = "12dp",
     {
-      MaterialButton,
+      Helpers.MaterialWidgets.Button_Filled_Medium_Round,
       id = "apply_btn",
       layout_width = "fill",
-      layout_height = "48dp",
+      layout_height = "wrap",
+      minHeight = "56dp",
       text = "应用主题",
-      textColor = colors.onPrimary,
-      backgroundColor = colors.primary,
-      cornerRadius = "24dp",
-      textSize = AppTextStyle.labelLarge.size,
-      typeface = AppTextStyle.labelLarge.font,
+      textSize = AppTextStyle.titleMedium.size,
+      typeface = AppTextStyle.titleMedium.font,
     },
   },
 }

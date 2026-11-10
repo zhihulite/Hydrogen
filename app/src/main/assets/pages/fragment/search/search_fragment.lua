@@ -1,44 +1,33 @@
 -- pages/fragment/search/search_fragment.lua
--- 搜索页面 Fragment
+-- 搜索输入、热词、历史记录与联想建议
 
 import "androidx.appcompat.widget.SearchView"
-import "com.google.android.material.chip.Chip"
+import "androidx.core.view.ViewCompat"
 import "android.view.View"
 import "androidx.recyclerview.widget.RecyclerView"
 import "android.content.Context"
-import "android.view.GestureDetector"
+import "com.google.android.material.shape.ShapeAppearanceModel"
 
 local InputMethodManager = luajava.bindClass("android.view.inputmethod.InputMethodManager")
 local androidxR = luajava.bindClass("androidx.appcompat.R")
 local GridLayoutManager = luajava.bindClass("androidx.recyclerview.widget.GridLayoutManager")
-local SafeLinearLayoutManager = luajava.bindClass("com.hydrogen.SafeLinearLayoutManager")
+local SafeLinearLayoutManager = luajava.bindClass("io.github.zhihulite.hydrogen.SafeLinearLayoutManager")
 
 local BaseFragment = require("pages.base.base_fragment")
 local SearchModel = require("models.search.search_model")
 local SearchHistoryService = require("services.cache.search")
+local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
 
 local SearchFragment = Extensions.Class(BaseFragment, {"search"})
 
-function SearchFragment:ctor()
-  self.searchUrlTemplate = nil
-  self.model = nil
-  self.hotAdapter = nil
-  self.suggestAdapter = nil
-  self.searchView = nil
-  self.suggestSeq = 0
-end
-
 function SearchFragment:onCreate(params)
-  self.searchUrlTemplate = self:getSearchUrlTemplate()
+  self.keyword = params.keyword or ""
+  self.editing = true
+  self.scopeType = params.scope
+  self.extraId = params.extraId
   self.model = SearchModel()
-
-  self.model:addListener("hotSearchLoaded", function(items)
-    if self.hotAdapter then self.hotAdapter.notifyDataSetChanged() end
-  end)
-
-  self.model:addListener("suggestLoaded", function(items)
-    if self.suggestAdapter then self.suggestAdapter.notifyDataSetChanged() end
-  end)
+  self.suggestSeq = 0
+  self.suggestItems = {}
 end
 
 function SearchFragment:onResume()
@@ -50,10 +39,8 @@ function SearchFragment:onDestroy()
     self.model:destroy()
     self.model = nil
   end
-end
-
-function SearchFragment:getSearchUrlTemplate()
-  return Extensions.Config.getString(Constants.SharedDataKeys.SEARCH_URL_TEMPLATE)
+  self.suggestAdapter = nil
+  self.searchView = nil
 end
 
 function SearchFragment:initLayout()
@@ -63,224 +50,237 @@ end
 function SearchFragment:initViews()
   local views = self.views
   self.searchView = views.search_view
-
-  -- 状态栏与导航栏的 inset 都由 main_container 承接
   self:setupEdgeToEdge({
     top = { views.main_container },
     bottom = { views.main_container },
   })
+  Helpers.UI.setupToolbar(views.toolbar, { title = "搜索" })
+  ViewCompat.setAccessibilityHeading(views.hot_title, true)
+  ViewCompat.setAccessibilityHeading(views.history_title, true)
 
-  self:setupToolbar()
+  views.suggest_list.layoutManager = SafeLinearLayoutManager(activity, RecyclerView.VERTICAL, false)
+  self.suggestAdapter = self:createAdapter(self.suggestItems, false)
+  views.suggest_list.adapter = self.suggestAdapter
+  views.submit_btn.onClick = function() self:performSearch(self.keyword) end
   self:setupSearchView()
-  self:setupRefreshButton()
   self:setupClearHistoryButton()
 
-  -- 初始化自动对焦并弹出键盘
-  self.searchView.focusable = true
-  self.searchView.requestFocus()
-  Helpers.UI.runDelayed(100, self:runIfAlive(function()
-    local imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE)
-    imm.toggleSoftInput(InputMethodManager.SHOW_IMPLICIT, InputMethodManager.HIDE_NOT_ALWAYS);
-  end))
-
-  self:setupAdapter("hot", views.hot_grid)
-  self:setupAdapter("suggest", views.suggest_list)
-
-  -- 判断是否关闭热门搜索
-  local closeHotSearch = Extensions.Config.getBool(Constants.SharedDataKeys.CLOSE_HOT_SEARCH)
-  if not closeHotSearch then
-    self.model:loadHotSearch()
-   else
-    -- 隐藏热门搜索区域
+  if Extensions.Config.getBool(Constants.SharedDataKeys.CLOSE_HOT_SEARCH) then
     views.hot_section.visibility = View.GONE
+   else
+    views.hot_grid.layoutManager = GridLayoutManager(activity, 2)
+    local items = self.model:getHotItems()
+    local adapter = self:createAdapter(items, true)
+    views.hot_grid.adapter = adapter
+    local function refresh()
+      views.refresh_btn.enabled = false
+      views.hot_status.text = "正在加载热门搜索…"
+      views.hot_status.visibility = #items == 0 and View.VISIBLE or View.GONE
+      self.model:loadHotSearch(self:runIfAlive(function(success)
+        views.refresh_btn.enabled = true
+        views.hot_status.visibility = #items == 0 and View.VISIBLE or View.GONE
+        views.hot_status.text = success and "暂无热门搜索" or "加载失败，请点刷新重试"
+        if success then
+          adapter.notifyDataSetChanged()
+         elseif #items > 0 then
+          tip("热门搜索刷新失败")
+        end
+      end))
+    end
+    views.refresh_btn.onClick = refresh
+    refresh()
   end
-end
-
-function SearchFragment:setupToolbar()
-  Helpers.UI.setupToolbar(self.views.toolbar, { title = "搜索" })
 end
 
 function SearchFragment:setupSearchView()
-  if not self.searchView then return end
-
-  -- 美化 SearchView
-
-  -- 始终展开
-  self.searchView.iconifiedByDefault = false
-
-  -- 去掉下划线
-  local searchPlate = self.searchView.findViewById(androidxR.id.search_plate)
-  if searchPlate then searchPlate.backgroundColor = 0 end
-
-  -- 去掉默认搜索图标
-  local searchIcon = self.searchView.findViewById(androidxR.id.search_mag_icon)
-  if searchIcon then searchIcon.parent.removeView(searchIcon) end
-
-  -- 美化清除按钮
-  local closeBtn = self.searchView.findViewById(androidxR.id.search_close_btn)
-  if closeBtn then
-    local primaryColor = AppTheme.colors.primary
-    closeBtn.colorFilter = primaryColor
-
-    local size = dp2px(32)
-    local params = closeBtn.layoutParams
-    params.width = size
-    params.height = size
-    local margin = dp2px(8)
-    params.setMargins(margin, margin, margin, margin)
-    closeBtn.layoutParams = params
-
-    local padding = dp2px(4)
-    closeBtn.setPadding(padding, padding, padding, padding)
-
-    local closeBitmap = Helpers.Static.materialIcon("twotone_close")
-    if closeBitmap then closeBtn.imageBitmap = closeBitmap end
+  local colors = AppTheme.colors
+  local search = self.searchView
+  local plate = search.findViewById(androidxR.id.search_plate)
+  if plate then plate.backgroundColor = 0 end
+  local icon = search.findViewById(androidxR.id.search_mag_icon)
+  if icon then
+    icon.colorFilter = colors.primary
+    icon.importantForAccessibility = View.IMPORTANT_FOR_ACCESSIBILITY_NO
   end
 
-  -- 搜索监听
-  self.searchView.setOnQueryTextListener(luajava.createProxy(SearchView.OnQueryTextListener, {
+  local close = search.findViewById(androidxR.id.search_close_btn)
+  if close then
+    close.contentDescription = "清空搜索内容"
+    close.colorFilter = colors.primary
+    close.imageBitmap = Helpers.Static.materialIcon("twotone_close")
+    local size = dp2px(48)
+    local params = close.layoutParams
+    params.width = size
+    params.height = size
+    close.layoutParams = params
+    local padding = dp2px(12)
+    close.setPadding(padding, padding, padding, padding)
+  end
+
+  search.setOnQueryTextListener(luajava.createProxy(SearchView.OnQueryTextListener, {
     onQueryTextSubmit = function(query)
-      local q = tostring(query):match("^%s*(.-)%s*$")
-      if q ~= "" then self:performSearch(q) end
+      local text = tostring(query):match("^%s*(.-)%s*$")
+      if text ~= "" then self:performSearch(text) end
       return true
     end,
     onQueryTextChange = function(newText)
-      local text = tostring(newText):match("^%s*(.-)%s*$")
-      if #text > 0 then
-        self.views.main_content.visibility = View.GONE
-        self.views.suggest_list.visibility = View.VISIBLE
-        -- 输入防抖：序号自增，延迟到期时只有仍是最新序号的那次输入才发请求
-        self.suggestSeq = (self.suggestSeq or 0) + 1
-        local seq = self.suggestSeq
-        Helpers.UI.runDelayed(250, self:runIfAlive(function()
-          if seq == self.suggestSeq and self.model then
-            self.model:loadSuggest(text)
-          end
-        end))
-       else
-        self.views.main_content.visibility = View.VISIBLE
-        self.views.suggest_list.visibility = View.GONE
-      end
+      self:updateSuggestions(tostring(newText):match("^%s*(.-)%s*$"))
       return false
-    end
+    end,
   }))
+
+  local input = search.findViewById(androidxR.id.search_src_text)
+  input.textColor = colors.onSurface
+  input.hintTextColor = colors.onSurfaceVariant
+  input.textSize = AppTextStyle.bodyLarge.size
+  input.typeface = AppTextStyle.bodyLarge.font
+  if self.scopeType == "people" then
+    search.queryHint = "搜索用户创作内容"
+   elseif self.scopeType == "collection" then
+    search.queryHint = "搜索收藏夹"
+  end
+  if not self.editing then
+    search.clearFocus()
+    return
+  end
+  if self.keyword ~= "" then search.setQuery(self.keyword, false) end
+  input.requestFocus()
+  self:later(100, function()
+    if input.hasFocus() then
+      local imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE)
+      imm.showSoftInput(input, InputMethodManager.SHOW_IMPLICIT)
+    end
+  end)
+end
+
+-- 清空输入也推进序号，同时使排队中和已发出的请求失效。
+function SearchFragment:updateSuggestions(text)
+  self.suggestSeq = self.suggestSeq + 1
+  local seq = self.suggestSeq
+  self.keyword = text
+  local views = self.views
+  views.scroll.scrollTo(0, 0)
+  views.main_content.visibility = text == "" and View.VISIBLE or View.GONE
+  views.suggest_content.visibility = text == "" and View.GONE or View.VISIBLE
+  if #self.suggestItems > 0 then
+    table.clear(self.suggestItems)
+    self.suggestAdapter.notifyDataSetChanged()
+  end
+  if text == "" then return end
+
+  views.submit_btn.text = "搜索「" .. text .. "」"
+  views.suggest_status.text = "正在查找建议…"
+  views.suggest_status.visibility = View.VISIBLE
+  self:later(250, function()
+    if seq ~= self.suggestSeq then return end
+    self.model:loadSuggest(text, self:runIfAlive(function(success, items)
+      if seq ~= self.suggestSeq then return end
+      if success and #items > 0 then
+        table.move(items, 1, #items, 1, self.suggestItems)
+        self.suggestAdapter.notifyDataSetChanged()
+        views.suggest_status.visibility = View.GONE
+       else
+        views.suggest_status.text = success and "没有相关建议，可直接搜索" or "建议加载失败，可直接搜索"
+      end
+    end))
+  end)
 end
 
 function SearchFragment:performSearch(query)
-  Router.go("browser", { url = self.searchUrlTemplate .. NetWork.urlEncode(query) })
-
+  if query == "" then return end
   SearchHistoryService.add(query)
-  self:loadHistory()
+  self.searchView.clearFocus()
   self.searchView.setQuery("", false)
-  -- 收起键盘
-  local imm = activity.getSystemService(Context.INPUT_METHOD_SERVICE)
-  local token = self.searchView.getWindowToken()
-  if token then
-    imm.hideSoftInputFromWindow(token, 0)
-  end
+  self:loadHistory()
+  Router.go(Routes.search_result, { keyword = query, scope = self.scopeType, extraId = self.extraId })
 end
 
-function SearchFragment:setupAdapter(dataType, containerView)
-  if not containerView then return end
+local function rowShape(first, last)
+  local shape = ShapeAppearanceModel.builder()
+  local top = dp2px(first and 28 or 8)
+  local bottom = dp2px(last and 28 or 8)
+  shape.setTopLeftCornerSize(top)
+  shape.setTopRightCornerSize(top)
+  shape.setBottomLeftCornerSize(bottom)
+  shape.setBottomRightCornerSize(bottom)
+  return shape.build()
+end
 
-  local getItems = dataType == "hot"
-  and function() return self.model:getHotItems() end
-  or function() return self.model:getSuggestItems() end
-
-  local adapterKey = dataType == "hot" and "hotAdapter" or "suggestAdapter"
-
-  local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
-  local adapter = SimpleRecyclerAdapter.new({
-    items = getItems(),
-    getItemViewType = function(position, item)
-      return 0
+function SearchFragment:createAdapter(items, isHot)
+  local layout = isHot and Layouts.cards.search_hot or Layouts.cards.search_suggestion
+  return SimpleRecyclerAdapter.new({
+    items = items,
+    onCreateView = function()
+      return SimpleRecyclerAdapter.inflate(layout)
     end,
-    onCreateView = function(viewType)
-      return SimpleRecyclerAdapter.inflate(Layouts.cards.search_suggestion)
-    end,
-    onBind = function(views, item, position, holder)
-      views.text.text = tostring(item)
-    end,
-  })
-
-  self[adapterKey] = adapter
-  containerView.adapter = adapter
-
-  if adapterKey == "hotAdapter" then
-    local hotGridLayoutManager = GridLayoutManager(activity, 2)
-    containerView.layoutManager = hotGridLayoutManager
-   else
-    local suggestLayoutManager = SafeLinearLayoutManager(activity, RecyclerView.VERTICAL, false)
-    containerView.layoutManager = suggestLayoutManager
-  end
-
-  -- GridView/RecyclerView 的点击处理
-  local gestureDetector = GestureDetector(activity, {
-    onSingleTapUp = function(e)
-      local child = containerView.findChildViewUnder(e.X, e.Y)
-      if child then
-        local pos = containerView.getChildAdapterPosition(child)
-        if pos ~= -1 then
-          local item = getItems()[pos + 1]
-          if item then self:performSearch(item) end
-          return true
-        end
+    onBind = function(views, item, position)
+      if isHot then
+        views.rank.text = tostring(position + 1)
+        views.rank.textColor = position < 3 and AppTheme.colors.primary or AppTheme.colors.onSurfaceVariant
+       else
+        views.card.shapeAppearanceModel = rowShape(position == 0, position == #items - 1)
       end
-      return false
+      views.text.text = item
+      views.card.onClick = function() self:performSearch(item) end
     end,
   })
-
-  containerView.addOnItemTouchListener(luajava.createProxy(RecyclerView.OnItemTouchListener, {
-    onInterceptTouchEvent = function(rv, e)
-      return gestureDetector.onTouchEvent(e)
-    end,
-    onTouchEvent = function(rv, e) end,
-    onRequestDisallowInterceptTouchEvent = function(disallow) end
-  }))
-end
-
--- 初始化刷新按钮
-function SearchFragment:setupRefreshButton()
-  if not self.views.refresh_btn then return end
-
-  self.views.refresh_btn.onClick = function()
-    self.model:loadHotSearch()
-  end
 end
 
 function SearchFragment:setupClearHistoryButton()
   self.views.clear_btn.onClick = function()
     local BottomDialog = require("helpers.bottom_dialog")
-    BottomDialog.confirm("确定清空所有搜索历史吗？", function()
+    BottomDialog.confirm("确定清空所有搜索历史吗？", self:runIfAlive(function()
       SearchHistoryService.clearAll()
       self:loadHistory()
-    end)
+    end))
   end
 end
 
 function SearchFragment:loadHistory()
   local chipGroup = self.views.chip_group
-  if not chipGroup then return end
+  local history = SearchHistoryService.getAll()
+  -- 历史为空时保留区域并显示空态提示，不隐藏整块
+  self.views.history_section.visibility = View.VISIBLE
   chipGroup.removeAllViews()
-  for _, item in ipairs(SearchHistoryService.getAll()) do
-    chipGroup.addView(self:createChip(item.value, item.id))
+  if #history == 0 then
+    local emptyView = loadlayout(Helpers.Layout.text(nil, AppTextStyle.bodySmall, "暂无搜索历史", {
+      layout_width = "match_parent",
+      textColor = AppTheme.colors.onSurfaceVariant,
+    }))
+    chipGroup.addView(emptyView)
+    return
+  end
+  local count = self.historyExpanded and #history or math.min(6, #history)
+  for i = 1, count do
+    chipGroup.addView(self:createChip(history[i].value, history[i].id))
+  end
+  if #history > 6 then
+    local toggle = Helpers.MaterialWidgets.Chip_Suggestion(activity)
+    toggle.text = self.historyExpanded and "收起" or "展开全部"
+    toggle.checkable = false
+    toggle.onClick = function()
+      self.historyExpanded = not self.historyExpanded
+      self:loadHistory()
+    end
+    chipGroup.addView(toggle)
   end
 end
 
 function SearchFragment:createChip(text, id)
-  local chip = Chip(activity)
+  local chip = Helpers.MaterialWidgets.Chip_Input(activity)
   chip.text = text
   chip.typeface = Fonts.regular
   chip.checkable = false
   chip.closeIconVisible = true
-  chip.ensureMinTouchTargetSize = false
-  chip.onClick = function()
-    self:performSearch(text)
-  end
-  chip.setOnCloseIconClickListener(luajava.createProxy(View.OnClickListener, { onClick = function()
+  chip.closeIconContentDescription = "删除搜索记录：" .. text
+  chip.ensureMinTouchTargetSize = true
+  chip.onClick = function() self:performSearch(text) end
+  chip.setOnCloseIconClickListener(luajava.createProxy(View.OnClickListener, {
+    onClick = function()
       SearchHistoryService.remove(id)
       self:loadHistory()
-  end }))
+    end,
+  }))
   return chip
 end
 

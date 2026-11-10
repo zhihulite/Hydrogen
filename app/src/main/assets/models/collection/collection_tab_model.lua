@@ -4,7 +4,6 @@
 local PageToolModel = require("models.base.page_tool_model")
 local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
 
-import "com.google.android.material.dialog.MaterialAlertDialogBuilder"
 
 local CollectionTabModel = Extensions.Class(PageToolModel)
 
@@ -70,10 +69,11 @@ function CollectionTabModel:createAdapter(dataList)
       return SimpleRecyclerAdapter.inflate(Layouts.cards.collection_tab)
     end,
     onBind = function(views, item, position, holder)
+      local title = htmlToText(item.title)
       if item.isDefault then
-        views.title.text = item.title .. " (默认)"
+        views.title.text = title .. " (默认)"
        else
-        views.title.text = item.title or ""
+        views.title.text = title
       end
       local previewText = item.preview or ""
       if previewText == "" then
@@ -94,7 +94,7 @@ function CollectionTabModel:createAdapter(dataList)
           self:showRecommendDialog()
           return
         end
-        Router.go("collection", { id = item.id }, { sharedElement = views.card })
+        Router.go(Routes.collection, { id = item.id }, { sharedElement = views.card })
       end
     end,
   })
@@ -117,19 +117,19 @@ function CollectionTabModel:showRecommendDialog()
   toolbar.parent.removeView(toolbar)
   -- 背景透明
   dialogViews.main_container.backgroundColor = 0
-  local dialog = MaterialAlertDialogBuilder(activity)
-  .setTitle("推荐收藏夹")
-  .setView(dialogView)
-  .setPositiveButton("关闭", nil)
-  .show()
+  local model
+  Helpers.MaterialDialog.show({
+    title = "推荐收藏夹",
+    view = dialogView,
+    positiveText = "关闭",
+    onDismiss = function()
+      model:destroy()
+    end,
+  })
 
-  local model = CollectionRecommendModel()
+  model = CollectionRecommendModel()
   model:setupSingle(dialogViews.recycler_view, dialogViews.swipe_refresh)
   model:refresh()
-
-  dialog.onDismiss = function()
-    model:destroy()
-  end
 end
 
 function CollectionTabModel:destroy()

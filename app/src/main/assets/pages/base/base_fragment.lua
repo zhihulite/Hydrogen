@@ -3,8 +3,8 @@
 
 local BasePage = require("pages.base.base_page")
 
-local LuaFragment = luajava.bindClass("org.luajvm.android.host.LuaFragment")
-local LuaFragmentCreator = luajava.bindClass("org.luajvm.android.host.LuaFragment$Creator")
+local LuaFragment = luajava.bindClass("io.github.zhihulite.hydrogen.lua.LuaFragment")
+local LuaFragmentCreator = luajava.bindClass("io.github.zhihulite.hydrogen.lua.LuaFragment$Creator")
 
 local BaseFragment = Extensions.Class(BasePage)
 
@@ -96,6 +96,12 @@ end
 --- @note 此方法为 final 方法，子类不应重写
 function BaseFragment:getContainer()
   return self.container
+end
+
+--- 返回上一页，双栏下精确弹出本 Fragment 所在容器的栈顶
+function BaseFragment:back()
+  local id = self.fragment and self.fragment.id or nil
+  Router.back(id)
 end
 
 -- 清理

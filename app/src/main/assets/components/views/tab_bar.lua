@@ -51,8 +51,8 @@ function TabBar.create(parent, tabNames, onSelected, options)
         id = "card",
         layout_width = "wrap",
         layout_height = tabHeight,
-        layout_marginLeft = tabMargin,
-        layout_marginRight = tabMargin,
+        layout_marginStart = tabMargin,
+        layout_marginEnd = tabMargin,
         layout_marginTop = tabMargin,
         layout_marginBottom = tabMargin,
         radius = tabRadius,
@@ -65,8 +65,8 @@ function TabBar.create(parent, tabNames, onSelected, options)
           textSize = textSize,
           textColor = normalTextColor,
           typeface = typeface,
-          paddingLeft = paddingHorizontal,
-          paddingRight = paddingHorizontal,
+          paddingStart = paddingHorizontal,
+          paddingEnd = paddingHorizontal,
           layout_gravity = "center",
         }
       }
@@ -93,7 +93,7 @@ function TabBar.create(parent, tabNames, onSelected, options)
   tabs.colors = {
     -- 选中色由组件内部定义，不强制使用全局 AppTextStyle 颜色
     selectedColor = opt.selectedColor or colors.primary,
-    selectedTextColor = opt.selectedTextColor or colors.surfaceBright,
+    selectedTextColor = opt.selectedTextColor or colors.onPrimary,
     normalColor = normalColor,
     normalTextColor = normalTextColor,
   }
@@ -112,7 +112,7 @@ function TabBar.select(tabs, index, colorsConfig)
   local colors = AppTheme.colors
   local cfg = colorsConfig or tabs.colors or {}
   local selectedColor = cfg.selectedColor or colors.primary
-  local selectedTextColor = cfg.selectedTextColor or colors.surfaceBright
+  local selectedTextColor = cfg.selectedTextColor or colors.onPrimary
   local normalColor = cfg.normalColor or colors.surfaceContainerLow
   local normalTextColor = cfg.normalTextColor or colors.onSurface
 

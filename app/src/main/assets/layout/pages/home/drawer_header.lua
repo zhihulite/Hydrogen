@@ -1,68 +1,53 @@
 -- layout/pages/home/drawer_header.lua
--- 侧滑菜单头部布局
+-- 账户头像、签名与退出操作
 
+import "android.view.View"
 import "androidx.appcompat.widget.LinearLayoutCompat"
 import "androidx.appcompat.widget.AppCompatImageView"
 import "com.google.android.material.imageview.ShapeableImageView"
-import "com.google.android.material.card.MaterialCardView"
-import "android.view.View"
 
 local L = Helpers.Layout
-
 local colors = AppTheme.colors
 
-local circleShapeModel = L.circleShape()
-return {
-  LinearLayoutCompat,
-  layout_width = "fill",
-  layout_height = "wrap_content",
-  orientation = "vertical",
+return L.card({
+  horizontal = true,
+  radius = "28dp",
+  layout_marginTop = 0,
+  layout_marginBottom = AppSpacing.lg,
+  cardBackgroundColor = colors.secondaryContainer,
+  inner = { layout_width = "fill", gravity = "center_vertical", minHeight = "80dp" },
+},
   {
-    MaterialCardView,
-    id = "card",
-    layout_width = "fill",
-    layout_height = "wrap_content",
-    layout_margin = AppSpacing.lg,
-    clickable = true,
-    {
-      LinearLayoutCompat,
-      layout_width = "fill",
-      orientation = "vertical",
-      padding = AppSpacing.content,
-      {
-        -- 头像与退出按钮行
-        LinearLayoutCompat,
-        layout_width = "fill",
-        orientation = "horizontal",
-        gravity = "center_vertical",
-        {
-          ShapeableImageView,
-          id = "avatar",
-          layout_width = "48dp",
-          layout_height = "48dp",
-          shapeAppearanceModel = circleShapeModel,
-        },
-        {
-          LinearLayoutCompat,
-          layout_width = 0,
-          layout_weight = 1,
-          layout_height = "wrap_content",
-        },
-        {
-          AppCompatImageView,
-          id = "logout",
-          layout_width = "24dp",
-          layout_height = "24dp",
-          layout_gravity = "end",
-          imageBitmap = Helpers.Static.materialIcon("twotone_logout"),
-          colorFilter = colors.onSurfaceVariant,
-          visibility = View.GONE,
-        }
-      },
-      -- 用户名
-      L.text("name", AppTextStyle.titleSmall, "未登录", { layout_marginTop = AppSpacing.lg }),
-      -- 个性签名
-      L.text("signature", AppTextStyle.bodySmall, "点击登录", { layout_marginTop = AppSpacing.sm })
-    }
+    ShapeableImageView,
+    id = "avatar",
+    imageBitmap = Helpers.Static.image("logo"),
+    layout_width = "48dp",
+    layout_height = "48dp",
+    scaleType = "centerCrop",
+    shapeAppearanceModel = L.circleShape(),
+  },
+  {
+    LinearLayoutCompat,
+    layout_width = 0,
+    layout_weight = 1,
+    layout_marginStart = AppSpacing.lg,
+    orientation = "vertical",
+    L.text("name", AppTextStyle.titleMedium, "未登录", {
+      textColor = colors.onSecondaryContainer, maxLines = 1, ellipsize = "end",
+    }),
+    L.text("signature", AppTextStyle.bodyMedium, "点击登录", {
+      textColor = colors.onSecondaryContainer, maxLines = 2, ellipsize = "end",
+    }),
+  },
+  {
+    AppCompatImageView,
+    id = "logout",
+    layout_width = "48dp",
+    layout_height = "48dp",
+    padding = AppSpacing.lg,
+    contentDescription = "退出登录",
+    imageBitmap = Helpers.Static.materialIcon("twotone_logout"),
+    colorFilter = colors.onSecondaryContainer,
+    visibility = View.GONE,
   }
-}
+)

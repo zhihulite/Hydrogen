@@ -1,8 +1,7 @@
 -- pages/fragment/page_layout/page_layout_fragment.lua
 -- 页面布局设置 Fragment：字号与卡片边距，改动实时反映到预览卡
 
-import "androidx.appcompat.widget.LinearLayoutCompat"
-import "com.google.android.material.card.MaterialCardView"
+import "android.util.TypedValue"
 import "com.google.android.material.slider.Slider"
 
 local BaseFragment = require("pages.base.base_fragment")
@@ -27,62 +26,14 @@ local function clamp(value, minVal, maxVal)
   return value
 end
 
---- 预览卡布局：结构对齐首页推荐卡（标题 + 摘要 + 计量行）
---- @param values table 各滑块当前值，按 SLIDERS 的 id 索引
---- @return table 布局表
-local function previewLayout(values)
-  local colors = AppTheme.colors
-  local density = Screen.density
-  local scale = values.font / BASE_FONT_SIZE
-
-  -- 预览要显示滑块选中的目标字号。sp 会被当前 Context 已生效的 fontScale
-  -- 再放大一次，换算成 px 传入才能绕开它
-  local function px(sp)
-    return tostring(math.floor(sp * density * scale + 0.5)) .. "px"
-  end
-
-  local margin = dp2px(values.margin)
-  local padding = dp2px(values.padding)
-
-  local card = {
-    MaterialCardView,
-    layout_width = "fill",
-    layout_height = "wrap",
-    layout_marginLeft = margin,
-    layout_marginRight = margin,
-    layout_marginTop = dp2px(values.gap),
-    cardBackgroundColor = colors.surface,
-    clickable = false,
-    {
-      LinearLayoutCompat,
-      orientation = "vertical",
-      layout_width = "fill",
-      layout_height = "wrap",
-      paddingLeft = padding,
-      paddingRight = padding,
-      paddingTop = padding,
-      paddingBottom = padding,
-      Helpers.Layout.text(nil, AppTextStyle.titleSmall, "如何评价这次的布局调整？", {
-        textSize = px(AppTextStyle.titleSmall.size),
-      }),
-      Helpers.Layout.text(nil, AppTextStyle.bodyMedium, "拖动下方滑块，这张卡片会同步显示字号与边距的效果。", {
-        textSize = px(AppTextStyle.bodyMedium.size),
-        layout_marginTop = dp2px(6),
-      }),
-      Helpers.Layout.text(nil, AppTextStyle.bodySmall, "1024 赞同 · 36 评论", {
-        textSize = px(AppTextStyle.bodySmall.size),
-        layout_marginTop = AppSpacing.md,
-      }),
-    },
-  }
-
-  return {
-    LinearLayoutCompat,
-    orientation = "vertical",
-    layout_width = "fill",
-    layout_height = "wrap",
-    card,
-  }
+local function bindPreview(views)
+  views.card.clickable = false
+  views.title.text = "在城市里，能用肉眼看到银河吗？"
+  views.preview.text = "如果只抬头看一眼，可能什么也看不见。上周五我带着一张星图，沿着江堤往城外走了两公里。"
+  views.author.text = "林屿"
+  views.avatar.imageBitmap = Helpers.Static.image("logo")
+  views.like_count.text = "1,268"
+  views.comment_count.text = "86"
 end
 
 function PageLayoutFragment:ctor()
@@ -121,6 +72,7 @@ function PageLayoutFragment:initViews()
     handleOnBackPressed = function() self:leave() end,
   })
 
+  bindPreview(views)
   for _, conf in ipairs(SLIDERS) do
     self:setupSlider(conf)
   end
@@ -139,6 +91,7 @@ function PageLayoutFragment:setupSlider(conf)
   local slider = views[conf.id .. "_slider"]
   if not slider then return end
 
+  slider.contentDescription = views[conf.id .. "_title"].text
   slider.valueFrom = conf.from
   slider.valueTo = conf.to
   slider.stepSize = 1
@@ -184,17 +137,30 @@ end
 function PageLayoutFragment:updateValueLabel(conf)
   local label = self.views[conf.id .. "_value"]
   if label then
-    label.text = self.values[conf.id] .. conf.unit
+    label.text = self.values[conf.id] .. " " .. conf.unit
   end
 end
 
---- 按当前值重建预览卡。布局表在 require 时已按旧配置定型，
---- 预览必须现场构建才能反映未重启的新值
+--- 按滑块目标字号直接设置像素值，避免叠加当前 Activity 的字号缩放。
 function PageLayoutFragment:refreshPreview()
-  local container = self.views.preview_container
-  if not container then return end
-  container.removeAllViews()
-  container.addView(loadlayout(previewLayout(self.values)))
+  local views, values = self.views, self.values
+  local margin, padding = dp2px(values.margin), dp2px(values.padding)
+  local params = views.card.layoutParams
+  params.setMarginStart(margin)
+  params.setMarginEnd(margin)
+  params.topMargin = dp2px(values.gap)
+  views.card.layoutParams = params
+  views.card_content.setPaddingRelative(padding, padding, padding, padding)
+  local scale = Screen.density * values.font / BASE_FONT_SIZE
+  local function resize(node)
+    if node.id and node.textSize then
+      views[node.id].setTextSize(TypedValue.COMPLEX_UNIT_PX, node.textSize * scale)
+    end
+    for _, child in ipairs(node) do
+      if type(child) == "table" then resize(child) end
+    end
+  end
+  resize(Layouts.cards.recommend)
 end
 
 --- 四项回到默认值并写入配置
@@ -225,14 +191,14 @@ end
 --- 已构建的视图也要重建才能跟上新边距
 function PageLayoutFragment:leave()
   if not self:isDirty() then
-    Router.back()
+    self:back()
     return
   end
-  Helpers.BottomDialog.confirm("布局改动必须重启软件才能完全生效，是否立即重启？", function()
+  Helpers.BottomDialog.confirm("布局改动必须重启软件才能完全生效，是否立即重启？", self:runIfAlive(function()
     activity.recreate()
-    end, function()
-    Router.back()
-  end)
+  end), self:runIfAlive(function()
+    self:back()
+  end))
 end
 
 return PageLayoutFragment

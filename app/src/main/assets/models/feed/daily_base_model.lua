@@ -4,7 +4,9 @@
 
 local PageModel = require("models.base.page_model")
 local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
-local WebViewPrewarm = luajava.bindClass("org.luajvm.android.engine.WebViewPrewarm")
+local ListItem = require("layout.pages.home.list_item")
+local DailyItem = require("layout.cards.daily_item")
+local WebViewPrewarm = luajava.bindClass("io.github.zhihulite.hydrogen.lua.util.WebViewPrewarm")
 
 import "android.view.View"
 
@@ -27,39 +29,51 @@ function DailyBaseModel:ctor()
 end
 
 function DailyBaseModel:parseResponse(response, params)
-  -- 加载更多成功拿到数据时才推进日期，getNextPageUrl 本身保持无副作用
-  if params and params.loadMore then
-    self.currentDate = self:prevDate(self.currentDate)
+  local date = tostring(response.date or "")
+  if not date:match("^%d%d%d%d%d%d%d%d$") then
+    date = params and params.loadMore and self:prevDate(self.currentDate) or os.date("%Y%m%d")
   end
-  local items = {}
-  for _, story in ipairs(response.stories or {}) do
-    table.insert(items, {
+  self.currentDate = date
+  local month, day = tonumber(date:sub(5, 6)), tonumber(date:sub(7, 8))
+  local items = {
+    { date = string.format("%d 月 %d 日", month, day), divider = true },
+  }
+  local stories = response.stories or {}
+  for i, story in ipairs(stories) do
+    local item = {
       id = story.id,
-      title = story.title,
+      title = story.title or "",
       url = story.url or string.format("https://daily.zhihu.com/story/%s", story.id),
-      imageUrl = story.images and story.images[1] or "",
-    })
+      hint = story.hint and story.hint ~= "" and story.hint or "阅读全文",
+      last = i == #stories,
+    }
+    items[#items + 1] = item
   end
   return items
+end
+
+function DailyBaseModel:hasMore(items)
+  return #items > 0
 end
 
 function DailyBaseModel:createAdapter()
   return SimpleRecyclerAdapter.new({
     items = self.items,
-    onCreateView = function()
-      return SimpleRecyclerAdapter.inflate(Layouts.cards.daily)
+    getItemViewType = function(position, item) return item.divider and 1 or 0 end,
+    onCreateView = function(viewType)
+      return SimpleRecyclerAdapter.inflate(viewType == 1 and Layouts.cards.daily_date or DailyItem)
     end,
-    onBind = function(views, item, position, holder)
-      views.title.text = item.title or ""
-      local hasImage = item.imageUrl and item.imageUrl ~= ""
-      views.image_container.visibility = hasImage and View.VISIBLE or View.GONE
-      if hasImage then
-        Helpers.Image.load(views.image, item.imageUrl)
+    onBind = function(views, item, position)
+      if item.divider then
+        views.date.text = item.date
+        return
       end
+      views.title.text = htmlToText(item.title)
+      views.subtitle.text = item.hint
+      views.subtitle.visibility = View.VISIBLE
       views.card.onClick = function()
-        Router.go("browser", {
+        Router.go(Routes.browser, {
           url = item.url,
-          dailyId = item.id,
           title = item.title,
           type = "daily",
         }, { sharedElement = views.card })

@@ -2,7 +2,7 @@
 -- 基于 LuaListItemAdapter 的 Material 3 列表适配器
 -- 自动处理分段圆角，分组逻辑由外部传入
 
-import "org.luajvm.android.widget.LuaListItemAdapter"
+import "io.github.zhihulite.hydrogen.lua.widget.LuaListItemAdapter"
 
 local M = {}
 

@@ -1,25 +1,19 @@
 -- pages/fragment/theme_picker/theme_picker_fragment.lua
 -- 主题选择器 Fragment：选择只更新选中态与预览，底部「应用主题」按钮统一提交（重启生效）
 
-import "android.content.Intent"
-import "android.content.DialogInterface"
-import "android.net.Uri"
 import "android.graphics.BitmapFactory"
 import "android.widget.FrameLayout"
-import "android.view.View"
 import "androidx.appcompat.widget.LinearLayoutCompat"
-import "androidx.appcompat.widget.AppCompatImageView"
 import "androidx.appcompat.widget.AppCompatEditText"
 import "android.text.InputType"
 import "com.google.android.material.card.MaterialCardView"
-import "com.google.android.material.chip.Chip"
-import "com.google.android.material.dialog.MaterialAlertDialogBuilder"
 
+local BitmapFactoryOptions = luajava.bindClass("android.graphics.BitmapFactory$Options")
+local ColorUtils = luajava.bindClass("androidx.core.graphics.ColorUtils")
 local BaseFragment = require("pages.base.base_fragment")
 local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
-local SafeLinearLayoutManager = luajava.bindClass("com.hydrogen.SafeLinearLayoutManager")
-local String = luajava.bindClass("java.lang.String")
-local ThemeColors = luajava.bindClass("com.hydrogen.theme.ThemeColors")
+local SafeLinearLayoutManager = luajava.bindClass("io.github.zhihulite.hydrogen.SafeLinearLayoutManager")
+local ThemeColors = luajava.bindClass("io.github.zhihulite.hydrogen.theme.ThemeColors")
 
 local ThemePickerFragment = Extensions.Class(BaseFragment)
 
@@ -143,7 +137,7 @@ function ThemePickerFragment:initViews()
 
   if views.toolbar then
     Helpers.UI.setupToolbar(views.toolbar, {
-      title = "主题设置",
+      title = "主题色",
       menu = {
         { id = "restore_default", title = "恢复默认", click = function() self:onRestoreDefault() end },
       },
@@ -159,7 +153,7 @@ function ThemePickerFragment:initViews()
 end
 
 function ThemePickerFragment:buildThemeData()
-  self.items = {}
+  self.items = { { type = "preview" } }
 
   -- 主题色：预设 + 动态取色统一为大圆色块，选中加描边环
   local themeSwatches = {}
@@ -167,14 +161,14 @@ function ThemePickerFragment:buildThemeData()
     themeSwatches[#themeSwatches + 1] = {
       value = themeId,
       color = getThemePrimaryColor(themeId),
-      caption = themeId,
+      caption = AppTheme.themeNames[themeId],
     }
   end
   if AppTheme.isDynamicColorAvailable() then
     themeSwatches[#themeSwatches + 1] = {
       value = "Dynamic",
       color = self:getDynamicPreviewColor(),
-      caption = "Dynamic",
+      caption = AppTheme.themeNames.Dynamic,
     }
   end
   table.insert(self.items, {
@@ -184,19 +178,23 @@ function ThemePickerFragment:buildThemeData()
     entries = themeSwatches,
   })
 
-  -- 预览行：反映当前 pending 选择（应用前所见即所得）
-  table.insert(self.items, { type = "preview" })
+  table.insert(self.items, { type = "title", title = "自定义取色与对比度" })
+  table.insert(self.items, { type = "note", text = "配色方案与对比度仅对自定义种子色生效" })
+  table.insert(self.items, {
+    type = "chips",
+    title = "对比度",
+    key = "contrast",
+    entries = contrastLevels,
+  })
 
-  -- 种子色：大圆色块 + 输入/图片取色动作圆（走 Java 侧 Scheme 计算，不依赖动态取色门）
   local seedSwatches = {}
   for _, seed in ipairs(seedColors) do
     seedSwatches[#seedSwatches + 1] = {
       value = seed.hex,
       color = hexToColor(seed.hex),
+      caption = seed.name,
     }
   end
-  seedSwatches[#seedSwatches + 1] = { action = "input" }
-  seedSwatches[#seedSwatches + 1] = { action = "image" }
   table.insert(self.items, {
     type = "swatches",
     title = "种子色",
@@ -204,23 +202,12 @@ function ThemePickerFragment:buildThemeData()
     entries = seedSwatches,
   })
 
-  -- 说明：配色方案/对比度基于 Scheme 计算，仅对自定义种子色生效（预设主题色不受影响）
-  table.insert(self.items, { type = "note", text = "配色方案与对比度仅对自定义种子色生效" })
-
   -- 配色方案：9 项 chip 单选组
   table.insert(self.items, {
     type = "chips",
     title = "配色方案",
     key = "variant",
     entries = variantNames,
-  })
-
-  -- 对比度：仅 3 项，直接平铺 chip
-  table.insert(self.items, {
-    type = "chips",
-    title = "对比度",
-    key = "contrast",
-    entries = contrastLevels,
   })
 end
 
@@ -262,7 +249,9 @@ function ThemePickerFragment:initListView()
     end,
     onBind = function(views, item, position, holder)
       if item.type == "title" then
-        if views.title then views.title.text = item.title end
+        views.title.text = item.title
+        views.input_btn.onClick = function() self:onSeedInputClick() end
+        views.image_btn.onClick = function() self:onSeedImageClick() end
         return
       end
 
@@ -292,7 +281,7 @@ function ThemePickerFragment:initListView()
   views.recycler_view.layoutManager = SafeLinearLayoutManager(activity)
 end
 
--- pending 改变后：刷新列表选中态与预览、切换应用栏显隐
+-- pending 改变后：刷新列表选中态与预览、更新应用按钮状态
 function ThemePickerFragment:onPendingChanged()
   if self.adapter then self.adapter.notifyDataSetChanged() end
   self:updateApplyBar()
@@ -309,9 +298,7 @@ function ThemePickerFragment:isChanged()
 end
 
 function ThemePickerFragment:updateApplyBar()
-  if self.views.apply_bar then
-    self.views.apply_bar.visibility = self:isChanged() and View.VISIBLE or View.GONE
-  end
+  self.views.apply_btn.enabled = self:isChanged()
 end
 
 -- 应用：写回配置并重启生效（唯一一次 recreate）
@@ -331,47 +318,44 @@ function ThemePickerFragment:onApply()
   end
   AppTheme.setThemeConfig(self.pendingTheme)
   tip("应用中，即将重启")
-  Helpers.UI.runDelayed(500, self:runIfAlive(function()
+  self:later(500, function()
     activity.recreate()
-  end))
+  end)
 end
 
 function ThemePickerFragment:onSeedInputClick()
   local views = {}
-  local dialog = MaterialAlertDialogBuilder(activity)
-  .setTitle("输入颜色值")
-  .setMessage("十六进制颜色，格式 #RRGGBB")
-  .setView(loadlayout({
-    LinearLayoutCompat,
-    orientation = "vertical",
-    padding = "24dp",
-    {
-      AppCompatEditText,
-      id = "edit",
-      layout_width = "fill",
-      hint = "#0066CC",
-      inputType = InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
-    }
-  }, views))
-  .setPositiveButton("确定", nil)
-  .setNegativeButton("取消", nil)
-  .show()
-  local edit = views.edit
-  if self.pendingSeed then edit.text = self.pendingSeed end
-  dialog.getButton(dialog.BUTTON_POSITIVE).onClick = function()
-    local hex = tostring(edit.text):match("^%s*(#%x%x%x%x%x%x)%s*$")
-    if not hex then
-      tip("格式错误，应为 #RRGGBB")
-      return
-    end
-    dialog.dismiss()
-    self:setPendingSeed(hex)
-  end
+  Helpers.MaterialDialog.show({
+    title = "输入颜色值",
+    message = "十六进制颜色，格式 #RRGGBB",
+    view = loadlayout({
+      LinearLayoutCompat,
+      orientation = "vertical",
+      padding = "24dp",
+      {
+        AppCompatEditText,
+        id = "edit",
+        layout_width = "fill",
+        hint = "#0066CC",
+        inputType = InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS,
+      },
+    }, views),
+    onPositive = function()
+      local hex = tostring(views.edit.text):match("^%s*(#%x%x%x%x%x%x)%s*$")
+      if not hex then
+        tip("格式错误，应为 #RRGGBB")
+        return false
+      end
+      self:setPendingSeed(hex)
+    end,
+    negativeText = "取消",
+  })
+  if self.pendingSeed then views.edit.text = self.pendingSeed end
 end
 
---- SAF 选图（无权限）：launcher 在启动期经 Extensions.File.init 注册，此处仅 launch
+--- SAF 选图（无权限）
 function ThemePickerFragment:onSeedImageClick()
-  Extensions.File.pickImage(self:runIfAlive(function(uri)
+  activity.pickFile("image/*", self:runIfAlive(function(uri, name)
     if uri then self:applySeedFromImage(uri) end
   end))
 end
@@ -379,7 +363,6 @@ end
 function ThemePickerFragment:applySeedFromImage(uri)
   if not uri then return end
   task(function()
-    local BitmapFactoryOptions = luajava.bindClass("android.graphics.BitmapFactory$Options")
     -- 采样解码：限制到约 112x112 像素，提取主色足够且省内存
     local opts = BitmapFactoryOptions()
     opts.inJustDecodeBounds = true
@@ -409,13 +392,13 @@ function ThemePickerFragment:applySeedFromImage(uri)
     local seed = ThemeColors.seedColorFromPixels(pixels)
     if seed == 0 then return nil end
     return string.format("#%06X", seed & 0xFFFFFF)
-    end, function(hex)
+    end, self:runIfAlive(function(hex)
     if not hex or hex == "" then
       tip("取色失败，换张图片试试")
       return
     end
     self:setPendingSeed(hex)
-  end)
+  end))
 end
 
 --- 选定种子色（输入/图片/色块共用）：切到自定义并刷新预览，不重启
@@ -441,13 +424,13 @@ function ThemePickerFragment:updatePreview(views)
     hex = self.pendingSeed
    elseif self.pendingTheme == "Dynamic" then
     primary = self:getDynamicPreviewColor()
-    prefix = "Dynamic"
+    prefix = AppTheme.themeNames.Dynamic
    elseif self.pendingTheme and self.pendingTheme ~= "Custom" then
     local c = getThemeRoleColors(self.pendingTheme)
     if c then
       primary, onPrimary, secondary, tertiary, surface, onSurface, onSurfaceVariant = c[1], c[2], c[3], c[4], c[5], c[6], c[7]
     end
-    prefix = self.pendingTheme
+    prefix = AppTheme.themeNames[self.pendingTheme] or self.pendingTheme
   end
 
   primary = primary or colors.primary
@@ -459,7 +442,7 @@ function ThemePickerFragment:updatePreview(views)
   onSurfaceVariant = onSurfaceVariant or colors.onSurfaceVariant
   hex = hex or string.format("#%06X", primary & 0xFFFFFF)
 
-  if views.preview_card then views.preview_card.cardBackgroundColor = surface end
+  views.preview_card.cardBackgroundColor = ColorUtils.blendARGB(surface, secondary, 0.12)
   if views.preview_title then views.preview_title.textColor = onSurface end
   if views.preview_body then views.preview_body.textColor = onSurfaceVariant end
   if views.preview_secondary then views.preview_secondary.cardBackgroundColor = secondary end
@@ -471,36 +454,27 @@ function ThemePickerFragment:updatePreview(views)
   end
 end
 
---- 色块流绑定：色板/种子色为圆色块，输入/图片为动作圆
+-- 色板和种子色共用选中环。
 function ThemePickerFragment:bindSwatches(views, item)
-  if views.label then views.label.text = item.title end
+  views.label.text = item.title
   local group = views.chip_group
-  if not group then return end
   group.removeAllViews()
   for _, entry in ipairs(item.entries) do
-    local view
-    if entry.action then
-      view = self:buildActionView(entry)
-     else
-      local selected
-      if item.key == "theme" then
-        selected = tostring(entry.value) == tostring(self.pendingTheme)
-       else
-        selected = self.pendingTheme == "Custom" and tostring(entry.value) == tostring(self.pendingSeed)
-      end
-      view = self:buildSwatchView(entry.color, selected, entry.caption)
-      view.onClick = function()
-        self:onSwatchSelect(item, tostring(entry.value))
-      end
-    end
+    local selected = item.key == "theme" and entry.value == self.pendingTheme
+      or item.key == "seed" and self.pendingTheme == "Custom" and entry.value == self.pendingSeed
+    local view = self:buildSwatchView(entry.color, selected, entry.caption)
+    view.onClick = function() self:onSwatchSelect(item, entry.value) end
     group.addView(view)
   end
 end
 
---- 单个圆色块：34dp 实心圆 + 选中时 48dp 描边环（环落在色块与背景的间隙带，对比稳定）
 function ThemePickerFragment:buildSwatchView(fillColor, selected, caption)
   local colors = AppTheme.colors
+  local description = (caption or "颜色") .. (selected and "，已选中" or "")
   local col = {
+    contentDescription = description,
+    focusable = true,
+    selected = selected,
     LinearLayoutCompat,
     orientation = "vertical",
     layout_width = "wrap",
@@ -508,24 +482,24 @@ function ThemePickerFragment:buildSwatchView(fillColor, selected, caption)
     gravity = "center_horizontal",
     {
       FrameLayout,
-      layout_width = "48dp",
-      layout_height = "48dp",
+      layout_width = "56dp",
+      layout_height = "56dp",
       {
         MaterialCardView,
-        layout_width = "34dp",
-        layout_height = "34dp",
+        layout_width = "46dp",
+        layout_height = "46dp",
         layout_gravity = "center",
-        radius = "17dp",
+        radius = "23dp",
         cardElevation = 0,
         strokeWidth = 0,
         cardBackgroundColor = fillColor or 0,
       },
       {
         MaterialCardView,
-        layout_width = "48dp",
-        layout_height = "48dp",
+        layout_width = "56dp",
+        layout_height = "56dp",
         layout_gravity = "center",
-        radius = "24dp",
+        radius = "28dp",
         cardElevation = 0,
         cardBackgroundColor = 0,
         strokeWidth = selected and dp2px(3) or 0,
@@ -535,61 +509,9 @@ function ThemePickerFragment:buildSwatchView(fillColor, selected, caption)
   }
   if caption then
     col[#col + 1] = Helpers.Layout.text(nil, AppTextStyle.labelSmall, caption,
-      { layout_marginTop = dp2px(2), gravity = "center", maxLines = 1, textColor = colors.onSurfaceVariant })
+      { layout_marginTop = dp2px(2), gravity = "center", textColor = selected and colors.primary or colors.onSurfaceVariant })
   end
   return loadlayout(col, {})
-end
-
---- 动作圆：轮廓圆底 + 图标（输入颜色值 / 从图片取色）
-function ThemePickerFragment:buildActionView(entry)
-  local colors = AppTheme.colors
-  local iconName = entry.action == "input" and "twotone_edit" or "twotone_image"
-  local caption = entry.action == "input" and "输入" or "图片"
-  local iconViews = {}
-  local col = loadlayout({
-    LinearLayoutCompat,
-    orientation = "vertical",
-    layout_width = "wrap",
-    layout_height = "wrap",
-    gravity = "center_horizontal",
-    {
-      FrameLayout,
-      layout_width = "48dp",
-      layout_height = "48dp",
-      {
-        MaterialCardView,
-        layout_width = "40dp",
-        layout_height = "40dp",
-        layout_gravity = "center",
-        radius = "20dp",
-        cardElevation = 0,
-        strokeWidth = dp2px(1),
-        strokeColor = colors.outline,
-        cardBackgroundColor = colors.surfaceContainerHighest,
-        {
-          AppCompatImageView,
-          id = "icon",
-          layout_width = "22dp",
-          layout_height = "22dp",
-          layout_gravity = "center",
-        },
-      },
-    },
-    Helpers.Layout.text(nil, AppTextStyle.labelSmall, caption, { layout_marginTop = dp2px(2), gravity = "center", textColor = colors.onSurfaceVariant }),
-  }, iconViews)
-  local icon = Helpers.Static.materialDrawable(iconName, 22)
-  if iconViews.icon and icon then
-    iconViews.icon.setImageDrawable(icon)
-    iconViews.icon.setColorFilter(colors.onSurfaceVariant)
-  end
-  col.onClick = function()
-    if entry.action == "input" then
-      self:onSeedInputClick()
-     else
-      self:onSeedImageClick()
-    end
-  end
-  return col
 end
 
 --- 色块单选：主题色（含动态）设为 pending；种子色设为 pending 并切自定义
@@ -611,11 +533,11 @@ function ThemePickerFragment:bindChips(views, item)
   for _, entry in ipairs(item.entries) do
     local value = tostring(entry.value ~= nil and entry.value or entry.key)
     local label = entry.label or entry.title or value
-    local chip = Chip(activity)
+    local chip = Helpers.MaterialWidgets.Chip_Filter(activity)
     chip.text = label
     chip.typeface = Fonts.regular
     chip.checkable = true
-    chip.ensureMinTouchTargetSize = false
+    chip.ensureMinTouchTargetSize = true
     local current = item.key == "variant" and self.pendingVariant or tostring(self.pendingContrast)
     chip.checked = (value == current)
     chip.onClick = function()
@@ -640,7 +562,12 @@ end
 function ThemePickerFragment:onRestoreDefault()
   if self.appliedTheme == "Default"
       and self.appliedVariant == "Content"
-      and self.appliedContrast == 0 then
+      and self.appliedContrast == 0 and not self.appliedSeed then
+    self.pendingTheme = self.appliedTheme
+    self.pendingVariant = self.appliedVariant
+    self.pendingSeed = nil
+    self.pendingContrast = self.appliedContrast
+    self:onPendingChanged()
     tip("已是默认主题")
     return
   end
@@ -649,9 +576,9 @@ function ThemePickerFragment:onRestoreDefault()
   Extensions.Config.set(Constants.SharedDataKeys.CUSTOM_COLOR_CONTRAST, 0)
   AppTheme.setThemeConfig("Default")
   tip("已恢复默认，即将重启")
-  Helpers.UI.runDelayed(500, self:runIfAlive(function()
+  self:later(500, function()
     activity.recreate()
-  end))
+  end)
 end
 
 return ThemePickerFragment

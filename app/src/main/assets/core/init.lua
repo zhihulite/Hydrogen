@@ -37,7 +37,6 @@ exportAll("Helpers", helpers)
 exportAll("Services", services)
 
 -- 需要初始化的模块
-Extensions.File.init()
 Services.Permission.init()
 
 -- 全局短名（使用面广，保留既有拼写）
@@ -55,6 +54,7 @@ _G.AppInfo = require("core.app_info")
 _G.Layouts = require("layout.init")
 
 -- 常用函数
+_G.PageState = helpers.page_state
 _G.tip = helpers.ui.tip
 _G.dp2px = helpers.ui.dp2px
 _G.sp2px = helpers.ui.sp2px
@@ -63,6 +63,19 @@ _G.px2dp = helpers.ui.px2dp
 local Html = luajava.bindClass("android.text.Html")
 _G.fromHtml = function(text)
   return Html.fromHtml(text)
+end
+
+--- 将 HTML 转换为不带样式的纯文本
+--- @param text string|nil
+--- @return string
+_G.htmlToText = function(text)
+  text = text or ""
+  if not text:find("[%c<&]") and text:sub(1, 1) ~= " "
+    and not text:find("  ", 1, true) and not text:find("\239\191\188", 1, true) then
+    return text
+  end
+  local plain = fromHtml(text).toString():gsub("\239\191\188", "")
+  return plain
 end
 
 -- 标准库扩展（table.merge/clone/size/dump）：extensions/stdlib_ext.lua 加载时自行挂到 table 全局
@@ -81,6 +94,7 @@ buildHeaders()
 
 -- 路由
 _G.Router = require("core.router")
+_G.Routes = Constants.Routes
 require("pages.init").registerToRouter(Router)
 
 return M

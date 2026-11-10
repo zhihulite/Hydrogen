@@ -34,12 +34,12 @@ function CollectionRecommendModel:createAdapter(dataList)
       return SimpleRecyclerAdapter.inflate(Layouts.cards.collection_recommend)
     end,
     onBind = function(views, item, position)
-      views.title.text = item.title or ""
+      views.title.text = htmlToText(item.title)
       views.preview.text = item.preview or ""
       views.creator.text = "由 " .. item.creatorName .. " 创建"
       views.stats.text = string.format("%d个内容 · %d关注", item.itemCount, item.followerCount)
       views.card.onClick = function()
-        Router.go("collection", { id = item.id })
+        Router.go(Routes.collection, { id = item.id })
       end
     end,
   })

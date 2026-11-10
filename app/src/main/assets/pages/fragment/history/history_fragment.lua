@@ -2,12 +2,11 @@
 -- 历史记录 Fragment
 
 import "android.view.View"
-import "com.google.android.material.dialog.MaterialAlertDialogBuilder"
+import "com.google.android.material.shape.ShapeAppearanceModel"
 
 local BaseFragment = require("pages.base.base_fragment")
 local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
-local TabBar = require("components.views.tab_bar")
-local SafeLinearLayoutManager = luajava.bindClass("com.hydrogen.SafeLinearLayoutManager")
+local SafeLinearLayoutManager = luajava.bindClass("io.github.zhihulite.hydrogen.SafeLinearLayoutManager")
 
 local HistoryFragment = Extensions.Class(BaseFragment)
 
@@ -21,10 +20,8 @@ local tabConfig = {
   { id = "zvideo", display = "视频" },
 }
 
-local tabNames = {}
 local typeMap = {}
 for _, v in ipairs(tabConfig) do
-  table.insert(tabNames, v.display)
   typeMap[v.id] = v.display
 end
 
@@ -42,6 +39,7 @@ end
 
 function HistoryFragment:initViews()
   local views = self.views
+  views.toolbar.minimumHeight = dp2px(64)
 
   self:setupEdgeToEdge({
     top = views.main_container,
@@ -51,7 +49,7 @@ function HistoryFragment:initViews()
   Helpers.UI.setupToolbar(views.toolbar, {
     title = "历史记录",
     menu = {
-      { id = "search", title = "搜索", icon = Helpers.Static.materialDrawable("twotone_search", 24),
+      { id = "search", title = "搜索", asAction = "always", icon = Helpers.Static.materialDrawable("twotone_search", 24),
         click = function() self:showSearchDialog() end },
       { id = "clear", title = "清空",
         click = function() self:clearAll() end },
@@ -68,17 +66,30 @@ function HistoryFragment:initViews()
 end
 
 function HistoryFragment:initTabs()
-  self.tabs = TabBar.create(
-  self.views.tab_layout,
-  tabNames,
-  function(index, name)
-    local tabID = tabConfig[index].id
-    if self.currentTab == tabID then return end
-    self.currentTab = tabID
-    self:loadData()
-    TabBar.select(self.tabs, index)
+  self.tabs = {}
+  for index, config in ipairs(tabConfig) do
+    local chip = loadlayout({
+      Helpers.MaterialWidgets.Chip_Filter,
+      layout_width = "wrap",
+      layout_height = "wrap",
+      text = config.display,
+      checkable = true,
+      textSize = AppTextStyle.labelLarge.size,
+    }, {})
+    chip.checked = self.currentTab == config.id
+    self.tabs[index] = chip
+    chip.onClick = function()
+      for i, tab in ipairs(self.tabs) do tab.checked = i == index end
+      if self.currentTab == config.id then return end
+      self.currentTab = config.id
+      self:loadData()
+    end
+    self.views.tab_layout.addView(chip)
+    local params = chip.layoutParams
+    params.marginEnd = AppSpacing.md
+    chip.layoutParams = params
   end
-  )
+  self.views.tab_layout.setPaddingRelative(AppSpacing.lg, 0, AppSpacing.lg, 0)
 end
 
 function HistoryFragment:loadData()
@@ -86,6 +97,7 @@ function HistoryFragment:loadData()
   and HistoryService.getAll()
   or HistoryService.filterByType(self.currentTab)
 
+  self.views.section_title.text = "最近浏览"
   self:setItems(data)
 
   self.views.swipe_refresh.refreshing = false
@@ -109,17 +121,17 @@ end
 
 function HistoryFragment:updateEmptyState()
   local isEmpty = #self.items == 0
-  self.views.swipe_refresh.visibility = isEmpty and View.GONE or View.VISIBLE
-  self.views.empty_view.visibility = isEmpty and View.VISIBLE or View.GONE
+  self.views.section_title.visibility = isEmpty and View.GONE or View.VISIBLE
+  self.state = self.state or PageState.new(self.views)
   if isEmpty then
+    local title, subtitle = "暂无历史记录", "浏览过的内容会显示在这里"
     -- 全部 tab 空是真的没有历史；具体分类空只是过滤结果，提示仍可切回全部
-    if self.currentTab == "all" then
-      self.views.empty_title.text = "暂无历史记录"
-      self.views.empty_subtitle.text = "浏览过的内容会显示在这里"
-     else
-      self.views.empty_title.text = "该分类暂无记录"
-      self.views.empty_subtitle.text = "其他分类可能仍有内容，切到「全部」查看"
+    if self.currentTab ~= "all" then
+      title, subtitle = "该分类暂无记录", "其他分类可能仍有内容，切到「全部」查看"
     end
+    self.state:showEmpty(title, subtitle)
+   else
+    self.state:showContent()
   end
 end
 
@@ -127,17 +139,30 @@ function HistoryFragment:initListView()
   local views = self.views
   if not views.recycler_view then return end
 
+  local shapes = {}
+  local function rowShape(first, last)
+    local key = (first and 1 or 0) + (last and 2 or 0)
+    if not shapes[key] then
+      local top, bottom = dp2px(first and 28 or 8), dp2px(last and 28 or 8)
+      shapes[key] = ShapeAppearanceModel.builder()
+      .setTopLeftCornerSize(top).setTopRightCornerSize(top)
+      .setBottomLeftCornerSize(bottom).setBottomRightCornerSize(bottom).build()
+    end
+    return shapes[key]
+  end
+
   self.adapter = SimpleRecyclerAdapter.new({
     items = self.items,
     onCreateView = function()
       return SimpleRecyclerAdapter.inflate(Layouts.cards.history)
     end,
     onBind = function(views, item, position)
+      views.card.shapeAppearanceModel = rowShape(position == 0, position == #self.items - 1)
       views.type_text.text = item.typeName or "内容"
-      views.title.text = item.title or ""
+      views.title.text = htmlToText(item.title)
       local hasPreview = item.preview and item.preview ~= ""
       views.preview.visibility = hasPreview and View.VISIBLE or View.GONE
-      views.preview.text = item.preview or ""
+      views.preview.text = hasPreview and (" · " .. item.preview) or ""
       views.card.onClick = function()
         self:onItemClick(item, position)
       end
@@ -157,57 +182,51 @@ function HistoryFragment:onItemClick(item, position)
 end
 
 function HistoryFragment:showDeleteConfirm(item)
-  MaterialAlertDialogBuilder(activity)
-  .setTitle("删除")
-  .setMessage("删除该历史记录？该操作不可撤消！")
-  .setPositiveButton("确定", function()
+  self.dialog = Helpers.BottomDialog.delete("删除该历史记录？该操作不可撤消！", self:runIfAlive(function()
     HistoryService.remove(item.id, item.type)
     self:loadData()
     tip("已删除")
-  end)
-  .setNegativeButton("取消", nil)
-  .show()
+  end))
 end
 
 function HistoryFragment:showSearchDialog()
   local views = {}
-  MaterialAlertDialogBuilder(activity)
-  .setTitle("搜索历史记录")
-  .setView(loadlayout(Layouts.common.search_input, views))
-  .setPositiveButton("搜索", function()
-    local keyword = views.edit.text
-    if keyword ~= "" then
-      local results = HistoryService.search(keyword)
-      self:setItems(results)
-      if #results > 0 then
-        tip(string.format("找到 %d 条结果", #results))
+  self.dialog = Helpers.MaterialDialog.show({
+    title = "搜索历史记录",
+    view = loadlayout(Layouts.common.search_input, views),
+    positiveText = "搜索",
+    onPositive = self:runIfAlive(function()
+      local keyword = views.edit.text
+      if keyword ~= "" then
+        local results = HistoryService.search(keyword)
+        self.views.section_title.text = "搜索结果"
+        self:setItems(results)
+        if #results > 0 then
+          tip(string.format("找到 %d 条结果", #results))
        else
-        self.views.empty_title.text = "未找到\"" .. keyword .. "\""
-        self.views.empty_subtitle.text = "换个关键词，或清空搜索框后切 tab 恢复"
+          self.views.empty_title.text = "未找到\"" .. keyword .. "\""
+          self.views.empty_subtitle.text = "换个关键词，或清空搜索框后搜索"
+        end
+     else
+        self:loadData()
       end
-    end
-  end)
-  .setNegativeButton("取消", nil)
-  .show()
+    end),
+    negativeText = "取消",
+  }).dialog
 end
 
 function HistoryFragment:clearAll()
-  MaterialAlertDialogBuilder(activity)
-  .setTitle("清空")
-  .setMessage("确定清空所有历史记录吗？此操作不可撤销！")
-  .setPositiveButton("确定", function()
+  self.dialog = Helpers.BottomDialog.confirm("确定清空所有历史记录吗？此操作不可撤销！", self:runIfAlive(function()
     HistoryService.clearAll()
     self:loadData()
     tip("已清空")
-  end)
-  .setNegativeButton("取消", nil)
-  .show()
+  end))
 end
 
 function HistoryFragment:onDestroy()
-  if self.adapter then
-    self.adapter = nil
-  end
+  if self.dialog then self.dialog.dismiss() end
+  self.dialog = nil
+  self.adapter = nil
   self.items = nil
   self.tabs = nil
 end

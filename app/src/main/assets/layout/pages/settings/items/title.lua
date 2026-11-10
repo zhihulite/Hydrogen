@@ -1,14 +1,14 @@
 -- layout/pages/settings/items/title.lua
 -- 设置页面分组标题
 
-import "androidx.appcompat.widget.LinearLayoutCompat"
+local style = AppCardStyle.setting
 
-local L = Helpers.Layout
-
-return {
-  LinearLayoutCompat,
+return Helpers.Layout.text("title", AppTextStyle.titleMedium, nil, {
   layout_width = "fill",
-  layout_height = "48dp",
-  gravity = "center_vertical",
-  L.text("title", AppTextStyle.labelLarge, nil, { layout_marginLeft = AppCardStyle.setting.marginLeft + dp2px(4), layout_marginRight = AppCardStyle.setting.marginRight, layout_marginTop = AppCardStyle.setting.marginTop, layout_marginBottom = AppCardStyle.setting.marginBottom })
-}
+  layout_height = "wrap",
+  paddingStart = style.marginLeft + AppSpacing.sm,
+  paddingEnd = style.marginRight + AppSpacing.sm,
+  textColor = AppTheme.colors.primary,
+  paddingTop = "20dp",
+  paddingBottom = AppSpacing.sm,
+})

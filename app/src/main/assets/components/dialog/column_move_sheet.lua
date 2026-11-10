@@ -12,7 +12,7 @@ import "com.google.android.material.bottomsheet.BottomSheetDialog"
 import "com.google.android.material.divider.MaterialDivider"
 
 local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
-local SafeLinearLayoutManager = luajava.bindClass("com.hydrogen.SafeLinearLayoutManager")
+local SafeLinearLayoutManager = luajava.bindClass("io.github.zhihulite.hydrogen.SafeLinearLayoutManager")
 
 --- 显示专栏选择 BottomSheet（将内容移动到专栏）
 --- @param options table
@@ -55,8 +55,8 @@ function M.show(options)
       layout_width = "match_parent",
       layout_height = "56dp",
       gravity = Gravity.CENTER_VERTICAL,
-      paddingLeft = "16dp",
-      paddingRight = "16dp",
+      paddingStart = "16dp",
+      paddingEnd = "16dp",
       {
         MaterialTextView,
         layout_width = 0,
@@ -79,7 +79,7 @@ function M.show(options)
         text = "✕",
         textColor = colors.onSurfaceVariant,
         textSize = "20sp",
-        layout_marginLeft = "8dp",
+        layout_marginStart = "8dp",
       }
     },
     -- 分割线
@@ -141,7 +141,7 @@ function M.show(options)
 
   -- 新建专栏
   sheetViews.new_btn.onClick = function()
-    Router.go("browser", { url = "https://www.zhihu.com/column/request" })
+    Router.go(Routes.browser, { url = "https://www.zhihu.com/column/request" })
     tip("请自行在浏览器中创建专栏")
   end
 

@@ -15,7 +15,7 @@ end
 if not page_name then
   print("BlankActivity: 未指定页面名称，跳转主页面")
   cleanup()
-  Router.go("main")
+  Router.go(Routes.main)
   return
 end
 
@@ -23,7 +23,7 @@ local route = Router.get(page_name)
 if not route then
   print("BlankActivity: 路由不存在 - " .. page_name .. "，跳转主页面")
   cleanup()
-  Router.go("main")
+  Router.go(Routes.main)
   return
 end
 

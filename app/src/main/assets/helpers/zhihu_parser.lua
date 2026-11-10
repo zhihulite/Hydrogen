@@ -156,7 +156,7 @@ function M.go(type_, params, options)
    elseif type_ == "browser" then
     routeParams = { url = params.url }
    elseif type_ == "login" then
-    Router.go("login")
+    Router.go(Routes.login)
     return
    else
     error("go: unknown type " .. type_)
@@ -203,7 +203,7 @@ function M.goUrl(url, options)
     if options.skipOnNil == true then
       return
      else
-      Router.go("browser", { url = url })
+      Router.go(Routes.browser, { url = url })
     end
   end
 end

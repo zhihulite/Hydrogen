@@ -4,7 +4,6 @@
 local M = {}
 
 local CookieManager = luajava.bindClass("android.webkit.CookieManager")
-local MaterialAlertDialogBuilder = luajava.bindClass("com.google.android.material.dialog.MaterialAlertDialogBuilder")
 
 -- 全局控制变量
 local canLoad = true
@@ -33,22 +32,28 @@ local function handleResponse(result, url, reqHeaders, callback, method, data)
   local code = result.code
   local content = result.text
 
+  if not url or not url:find("zhihu%.com") then
+    if callback then callback(code, content) end
+    return
+  end
+
   if code == 403 then
     local ok, decoded = pcall(json.decode, content)
-    if ok and decoded.error then
+    if ok and type(decoded) == "table" and decoded.error then
       if decoded.error.message and decoded.error.redirect then
         if not tipDialog or not tipDialog.isShowing() then
           canLoad = false
-          tipDialog = MaterialAlertDialogBuilder(activity)
-          .setTitle("提示")
-          .setMessage(decoded.error.message)
-          -- 请求已全部暂停，需经「立即跳转」完成验证并重启应用才能恢复
-          .setCancelable(false)
-          .setPositiveButton("立即跳转", { onClick = function()
-              Router.go("browser", { url = decoded.error.redirect })
+          tipDialog = Helpers.MaterialDialog.show({
+            title = "提示",
+            message = decoded.error.message,
+            -- 请求已全部暂停，需经「立即跳转」完成验证并重启应用才能恢复
+            cancelable = false,
+            positiveText = "立即跳转",
+            onPositive = function()
+              Router.go(Routes.browser, { url = decoded.error.redirect })
               showTip("已跳转，成功后请自行退出")
-          end })
-          .show()
+            end,
+          }).dialog
         end
        elseif decoded.error.message then
         showTip(decoded.error.message)
@@ -57,20 +62,21 @@ local function handleResponse(result, url, reqHeaders, callback, method, data)
    elseif code == 401 then
     if Extensions.Account.getUserId() then
       if not tipDialog or not tipDialog.isShowing() then
-        tipDialog = MaterialAlertDialogBuilder(activity)
-        .setTitle("提示")
-        .setMessage("登录状态已失效，已自动帮你清除失效的登录状态。你可以点击下方我知道了来跳转登录")
-        .setCancelable(false)
-        .setPositiveButton("我知道了", { onClick = function()
+        tipDialog = Helpers.MaterialDialog.show({
+          title = "提示",
+          message = "登录状态已失效，已自动帮你清除失效的登录状态。你可以点击下方我知道了来跳转登录",
+          cancelable = false,
+          positiveText = "我知道了",
+          onPositive = function()
             Extensions.Account.logout()
-            Router.go("login")
-        end })
-        .show()
+            Router.go(Routes.login)
+          end,
+        }).dialog
       end
     end
    elseif code == 400 then
     local ok, decoded = pcall(json.decode, content)
-    if ok and decoded.error and decoded.error.message then
+    if ok and type(decoded) == "table" and decoded.error and decoded.error.message then
       showTip("知乎提示：" .. decoded.error.message)
     end
   end
@@ -101,6 +107,30 @@ local zse96Encrypt = nil
 pcall(function()
   zse96Encrypt = require("services.api.zse96").encrypt
 end)
+
+
+--- 知乎分页 URL 规范化：仅按初始请求根域处理，非知乎 URL 原样返回。
+--- @param url string 请求地址
+--- @param initialUrl string|nil 初始请求地址；以 www.zhihu.com 开头时才做 www 统一
+--- @return string
+function M.normalizeZhihuUrl(url, initialUrl)
+  if type(url) ~= "string" then return url end
+  local isZhihu = url:find("zhihu%.com", 1, false)
+    or initialUrl and initialUrl:find("zhihu%.com", 1, false)
+  if not isZhihu then return url end
+
+  url = url:gsub("^http://", "https://", 1)
+  if url:find("^//") then url = "https:" .. url end
+  if not url:find("^https://") then
+    url = "https://" .. url:gsub("^%/?", "")
+  end
+
+  if initialUrl and initialUrl:find("^https://www%.zhihu%.com") then
+    url = url:gsub("^https://api%.zhihu%.com", "https://www.zhihu.com/api/v4")
+    url = url:gsub("api%.zhihu%.com", "www.zhihu.com/api/v4")
+  end
+  return url
+end
 
 --- 归位可选参数：headers 省略时它的位置上是 callback，据类型归一两个可选参数
 --- @param headers table|function|nil
@@ -136,6 +166,7 @@ end
 
 -- GET请求
 function M.get(url, headers, callback, skipZse96)
+  url = M.normalizeZhihuUrl(url, url)
   if isBlocked() then return false end
   headers, callback = resolveArgs(headers, callback, Constants.RequestHeadKeys.DEFAULT_HEAD)
 
@@ -150,6 +181,7 @@ end
 
 -- GET请求（返回原始字节）
 function M.getRaw(url, headers, callback, skipZse96)
+  url = M.normalizeZhihuUrl(url, url)
   if isBlocked() then return false end
   headers, callback = resolveArgs(headers, callback, Constants.RequestHeadKeys.DEFAULT_HEAD)
 
@@ -164,6 +196,8 @@ function M.getRaw(url, headers, callback, skipZse96)
 end
 
 function M.head(url, headers, callback)
+  url = M.normalizeZhihuUrl(url, url)
+  if isBlocked() then return false end
   headers, callback = resolveArgs(headers, callback)
 
   -- 第三个回参是引擎抽好的 Content-Type（已去掉 charset 部分），
@@ -175,6 +209,7 @@ function M.head(url, headers, callback)
 end)end
 
 function M.post(url, data, headers, callback)
+  url = M.normalizeZhihuUrl(url, url)
   if isBlocked() then return false end
   headers, callback = resolveArgs(headers, callback, Constants.RequestHeadKeys.POST)
 
@@ -184,6 +219,7 @@ function M.post(url, data, headers, callback)
 end
 
 function M.put(url, data, headers, callback)
+  url = M.normalizeZhihuUrl(url, url)
   if isBlocked() then return false end
   headers, callback = resolveArgs(headers, callback, Constants.RequestHeadKeys.POST)
 
@@ -193,6 +229,7 @@ function M.put(url, data, headers, callback)
 end
 
 function M.delete(url, headers, callback)
+  url = M.normalizeZhihuUrl(url, url)
   if isBlocked() then return false end
   headers, callback = resolveArgs(headers, callback, Constants.RequestHeadKeys.DEFAULT_HEAD)
 
@@ -203,19 +240,33 @@ end
 
 -- 获取Cookie
 function M.getCookie(url)
-  return CookieManager.instance.getCookie(url)
+  local cm = CookieManager.instance
+  return cm.getCookie(url)
 end
 
 -- 设置Cookie
 function M.setCookie(url, cookie)
-  CookieManager.instance.setCookie(url, cookie)
-  CookieManager.instance.flush()
+  local cm = CookieManager.instance
+  cm.setCookie(url, cookie)
+  cm.flush()
+end
+
+-- 清空指定名字的单个 cookie
+function M.clearCookie(url, name)
+  local host = url:match("^https?://([^/]+)"):match("^([^:]+)")
+  local parts = {}
+  for p in host:gmatch("[^.]+") do table.insert(parts, p) end
+  local domain = #parts >= 2 and ("." .. parts[#parts - 1] .. "." .. parts[#parts]) or host
+  local cm = CookieManager.instance
+  cm.setCookie(url, name .. "=; Path=/; Max-Age=0; Domain=" .. domain)
+  cm.flush()
 end
 
 -- 清除所有Cookie
 function M.clearCookies()
-  CookieManager.instance.removeAllCookies(nil)
-  CookieManager.instance.flush()
+  local cm = CookieManager.instance
+  cm.removeAllCookies(nil)
+  cm.flush()
 end
 
 -- URL编码

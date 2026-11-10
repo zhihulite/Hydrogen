@@ -3,7 +3,8 @@
 AI 代理与贡献者的唯一规范入口。CLAUDE.md 只指向本文件，规则不重复维护。
 
 Hydrogen 是知乎第三方客户端：页面与业务逻辑为 Lua（`app/src/main/assets`），运行在自研
-luajvm 引擎（Lua 5.5.1 语义 + luajava Java 桥）上，原生层只保留少量自定义 View 与宿主 Activity。
+luajvm 引擎（Lua 5.5.1 语义 + luajava Java 桥）上；原生层是引擎的 Android 宿主层（`lua` 包）、
+宿主 Activity 与少量自定义 View。
 
 ## 规范文档
 
@@ -19,11 +20,12 @@ luajvm 引擎（Lua 5.5.1 语义 + luajava Java 桥）上，原生层只保留�
 
 ## 硬性规则
 
-1. **注释三规则**（细则见 docs/code-style.md）：
+1. **注释规则**（细则见 docs/code-style.md）：
    - 禁止"为什么不这么做"论证：不写"用 A 而非 B，因为 B 会…"的替代方案对比，只写当前
      设计是什么、机制上为什么需要。
    - 禁止历史叙事：不写"旧版/曾经/原实现是 X"、"已随裁剪删除"等演变故事，注释只描述
      代码现状。
+   - 不写版本号、实测数据与对照实验经过。
    - 禁止 § 类章节符号。
 2. **Java 类引用**（细则见 docs/java-interop.md）：函数体内禁止出现全限定类名字符串
    （`org.xx.xxx` 形式）。Java 类一律在文件顶部声明，函数体只调用短名：
@@ -45,6 +47,10 @@ luajvm 引擎（Lua 5.5.1 语义 + luajava Java 桥）上，原生层只保留�
    `@SuppressWarnings("unused")` 的即为此类桥接 API。细则见 docs/java-interop.md。
 5. **改动后校验**：运行 `./gradlew :app:precompileLuaAssets` 编译全部 Lua 做语法检查；
    结束后运行 `./gradlew :app:cleanLuaAssets` 删除就地生成的 `.luac`（构建产物，不得提交）。
+6. **引擎宿主层**：引擎是 Maven 制品 `com.github.zhihulite.luajvm:luajvm-core-android`，Android 宿主层
+   在本仓库 `app/src/main/java/io/github/zhihulite/hydrogen/lua`。Lua 只经全局 `activity` 与注册
+   的模块（`print`、`loadlayout`、`loadmenu`、`task`、`json`、`Http`）访问宿主；只写 Lua 实际
+   用到的成员，不加接口、委托或兼容包装层。
 
 ## 提交约定
 

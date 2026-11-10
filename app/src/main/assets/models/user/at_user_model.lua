@@ -27,11 +27,11 @@ function AtUserModel:setKeyword(keyword)
   self.keyword = keyword
   self.searchSeq = (self.searchSeq or 0) + 1
   local seq = self.searchSeq
-  Helpers.UI.runDelayed(300, self:runIfAlive(function()
+  self.scope:defer(300, function()
     if seq == self.searchSeq then
       self:refresh()
     end
-  end))
+  end)
 end
 
 -- 获取请求 URL
@@ -75,7 +75,7 @@ function AtUserModel:createAdapter(dataList, key)
           orientation = "vertical",
           layout_width = 0,
           layout_weight = 1,
-          layout_marginLeft = "12dp",
+          layout_marginStart = "12dp",
           Helpers.Layout.text("name", AppTextStyle.bodyMedium),
           Helpers.Layout.text("headline", AppTextStyle.bodySmall, nil, { visibility = View.GONE }),
         },

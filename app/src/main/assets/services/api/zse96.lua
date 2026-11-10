@@ -290,8 +290,11 @@ local function getMd5(url)
   local path
   local targetUrl = url
 
-  if url:find("https://www.zhihu.com") then
-    path = url:match("zhihu.com(.+)")
+  if url:find("^https://www%.zhihu%.com") then
+    url = url:gsub("api%.zhihu%.com", "www.zhihu.com")
+    path = url:match("www%.zhihu%.com(.+)")
+   elseif url:find("www%.zhihu%.com", 1, false) then
+    path = url:match("zhihu%.com(.+)")
    elseif url:find("https://api.zhihu.com") then
     path = "/api/v4" .. url:match("zhihu.com(.+)")
     targetUrl = "https://www.zhihu.com" .. path

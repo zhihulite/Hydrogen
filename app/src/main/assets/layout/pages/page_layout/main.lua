@@ -1,10 +1,10 @@
 -- layout/pages/page_layout/main.lua
 -- 页面布局设置主布局：预览区 + 滑块区
 
+import "com.google.android.material.button.MaterialButton"
 import "androidx.appcompat.widget.LinearLayoutCompat"
 import "androidx.core.widget.NestedScrollView"
 import "com.google.android.material.appbar.MaterialToolbar"
-import "com.google.android.material.button.MaterialButton"
 import "com.google.android.material.slider.Slider"
 
 local L = Helpers.Layout
@@ -29,7 +29,7 @@ local function sliderRow(id, title, summary)
       layout_width = "fill",
       layout_height = "wrap",
       gravity = "center_vertical",
-      L.text(id .. "_title", AppTextStyle.titleSmall, title, {
+      L.text(id .. "_title", AppTextStyle.titleMedium, title, {
         layout_width = 0,
         layout_weight = 1,
       }),
@@ -70,29 +70,28 @@ return {
       orientation = "vertical",
       layout_width = "fill",
       layout_height = "wrap",
-      -- 预览容器：内容由 Fragment 按当前滑块值现场构建
-      {
-        LinearLayoutCompat,
-        id = "preview_container",
-        orientation = "vertical",
-        layout_width = "fill",
-        layout_height = "wrap",
-        layout_marginTop = AppSpacing.md,
-      },
+      L.text(nil, AppTextStyle.titleMedium, "实时预览", {
+        layout_marginTop = AppSpacing.xl,
+        layout_marginStart = AppSpacing.content,
+      }),
+      Layouts.cards.recommend,
       {
         LinearLayoutCompat,
         orientation = "vertical",
         layout_width = "fill",
         layout_height = "wrap",
-        paddingLeft = AppSpacing.content,
-        paddingRight = AppSpacing.content,
+        paddingStart = AppSpacing.content,
+        paddingEnd = AppSpacing.content,
         paddingBottom = AppSpacing.content,
         sliderRow("font", "字体大小", "同时影响列表、卡片与网页正文"),
         sliderRow("margin", "页边距", "卡片距屏幕左右两侧的距离"),
         sliderRow("gap", "卡片间距", "相邻卡片之间的留白"),
         sliderRow("padding", "卡片内边距", "卡片边框到文字的距离"),
         {
-          MaterialButton,
+          Helpers.MaterialWidgets.Button_Tonal_Medium_Round,
+          iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START,
+          icon = Helpers.Static.materialDrawable("twotone_refresh", 24, true),
+          minHeight = "56dp",
           id = "reset_btn",
           layout_width = "fill",
           layout_height = "wrap",

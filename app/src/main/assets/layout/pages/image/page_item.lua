@@ -31,4 +31,13 @@ return {
       indeterminate = true,
     },
   },
+  {
+    Helpers.MaterialWidgets.Button_Tonal,
+    id = "retry_btn",
+    layout_width = "wrap_content",
+    layout_height = "wrap_content",
+    layout_gravity = "center",
+    text = "图片加载失败，点击重试",
+    visibility = View.GONE,
+  },
 }

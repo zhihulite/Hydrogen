@@ -12,7 +12,7 @@ import "android.text.method.LinkMovementMethod"
 import "android.text.method.ArrowKeyMovementMethod"
 import "java.util.regex.Pattern"
 
-local SafeLinearLayoutManager = luajava.bindClass("com.hydrogen.SafeLinearLayoutManager")
+local SafeLinearLayoutManager = luajava.bindClass("io.github.zhihulite.hydrogen.SafeLinearLayoutManager")
 
 
 local MentionSpan = require("components.span.mention_span")
@@ -239,7 +239,7 @@ function CommentModel:bindCommentViews(views, item, position, adapter, selectabl
   if item.hasImage then
     views.comment_image.visibility = View.VISIBLE
     views.comment_image.onClick = function()
-      Router.go("image", { data = { item.imageUrl }, index = 0})
+      Router.go(Routes.image, { data = { item.imageUrl }, index = 0})
     end
     local w, h = calcImageSize(item.imageWidth, item.imageHeight)
     Helpers.Image.load(views.comment_image, item.imageUrl, {

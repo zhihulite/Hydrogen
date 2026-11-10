@@ -7,9 +7,33 @@ import "androidx.appcompat.widget.LinearLayoutCompat"
 import "androidx.core.widget.NestedScrollView"
 import "com.google.android.material.textview.MaterialTextView"
 import "com.google.android.material.bottomsheet.BottomSheetDialog"
+import "com.google.android.material.bottomsheet.BottomSheetBehavior"
 import "android.view.View"
 import "com.google.android.material.bottomsheet.BottomSheetDragHandleView"
 import "com.google.android.material.divider.MaterialDivider"
+
+local ViewGroupLayoutParams = luajava.bindClass("android.view.ViewGroup$LayoutParams")
+local AndroidRId = luajava.bindClass("android.R$id")
+
+--- 把底部弹窗撑满全屏
+--- BottomSheetDialog 的 sheet 容器默认按内容高度包裹，STATE_EXPANDED 只展开到该高度；
+--- 这里把容器 LayoutParams 改为 MATCH_PARENT，并保持展开态
+---@param dialog BottomSheetDialog 已 show() 的弹窗
+function M.expandFullScreen(dialog)
+  -- Dialog 的内容根视图，其父级即 design_bottom_sheet
+  local content = dialog.findViewById(AndroidRId.content)
+  if not content then return end
+  local sheet = content.parent
+  if not sheet then return end
+  local params = sheet.layoutParams
+  params.height = ViewGroupLayoutParams.MATCH_PARENT
+  sheet.layoutParams = params
+  local behavior = dialog.behavior
+  if behavior then
+    behavior.skipCollapsed = true
+    behavior.state = BottomSheetBehavior.STATE_EXPANDED
+  end
+end
 
 --- 构建列表项的辅助函数
 ---@param container LinearLayoutCompat
@@ -23,45 +47,74 @@ local function buildListItems(container, items, onItemClick, onItemLongClick, au
   container.removeAllViews()
   local colors = AppTheme.colors
   for i, item in ipairs(items) do
-    -- 构建单个项布局
+    local isTable = type(item) == "table"
+    local title = isTable and (item.title or item.name) or item
+    local subtitle = isTable and item.subtitle or nil
+    local iconName = isTable and item.icon or nil
+    local selected = isTable and item.selected or false
+
+    -- 构建单个项布局：可选图标 + 标题/副标题 + 选中标记
+    local row = {
+      LinearLayoutCompat,
+      orientation = "horizontal",
+      layout_width = "match_parent",
+      layout_height = "wrap_content",
+      paddingStart = "24dp",
+      paddingEnd = "24dp",
+      paddingTop = "10dp",
+      paddingBottom = "10dp",
+      gravity = "center_vertical",
+    }
+    if iconName then
+      row[#row + 1] = {
+        Helpers.MaterialWidgets.IconButton_Tonal,
+        layout_width = "36dp", layout_height = "36dp",
+        clickable = false,
+        icon = Helpers.Static.materialDrawable(iconName, 20, true),
+      }
+    end
+    local textColumn = {
+      LinearLayoutCompat,
+      orientation = "vertical",
+      layout_width = 0, layout_weight = 1, layout_height = "wrap_content",
+      layout_marginStart = iconName and "12dp" or 0,
+      {
+        MaterialTextView,
+        id = "text",
+        layout_width = "match_parent", layout_height = "wrap_content",
+        text = title,
+        textSize = AppTextStyle.bodyMedium.size,
+        textColor = selected and colors.primary or AppTextStyle.bodyMedium.color,
+        typeface = selected and AppTextStyle.titleSmall.font or AppTextStyle.bodyMedium.font,
+      },
+    }
+    if subtitle then
+      textColumn[#textColumn + 1] = {
+        MaterialTextView,
+        layout_width = "match_parent", layout_height = "wrap_content",
+        layout_marginTop = "2dp",
+        text = subtitle,
+        textSize = AppTextStyle.bodySmall.size,
+        textColor = colors.onSurfaceVariant,
+      }
+    end
+    row[#row + 1] = textColumn
+    row[#row + 1] = {
+      MaterialTextView,
+      layout_width = "wrap_content", layout_height = "wrap_content",
+      layout_marginStart = "12dp",
+      text = "✓",
+      textSize = AppTextStyle.bodyMedium.size,
+      textColor = colors.primary,
+      visibility = selected and View.VISIBLE or View.GONE,
+    }
+
     local itemLayout = {
       LinearLayoutCompat,
       orientation = "vertical",
       layout_width = "match_parent",
       layout_height = "wrap_content",
-      {
-        LinearLayoutCompat,
-        orientation = "horizontal",
-        layout_width = "match_parent",
-        layout_height = "wrap_content",
-        paddingLeft = "24dp",
-        paddingRight = "24dp",
-        paddingTop = "6dp",
-        paddingBottom = "0dp",
-        gravity = "center_vertical",
-        {
-          MaterialTextView,
-          id = "text",
-          layout_width = 0,
-          layout_weight = 1,
-          text = item.title or item,
-          textSize = AppTextStyle.bodyMedium.size,
-          textColor = AppTextStyle.bodyMedium.color,
-          typeface = AppTextStyle.bodyMedium.font,
-        },
-        -- 选中标记，单选列表用 item.selected 控制显隐
-        {
-          MaterialTextView,
-          id = "check",
-          layout_width = "wrap_content",
-          layout_height = "wrap_content",
-          layout_marginLeft = "8dp",
-          text = "✓",
-          textSize = AppTextStyle.bodyMedium.size,
-          textColor = colors.primary,
-          visibility = (type(item) == "table" and item.selected) and View.VISIBLE or View.GONE,
-        },
-      },
+      row,
     }
     -- 如果不是最后一项，添加分割线（左右留白）
     if i < #items then
@@ -69,8 +122,8 @@ local function buildListItems(container, items, onItemClick, onItemLongClick, au
         MaterialDivider,
         layout_width = "match_parent",
         layout_height = "wrap_content",
-        layout_marginLeft = "24dp",
-        layout_marginRight = "24dp",
+        layout_marginStart = "24dp",
+        layout_marginEnd = "24dp",
       })
     end
 
@@ -114,8 +167,8 @@ function M.show(opts)
       MaterialTextView,
       layout_width = "match_parent",
       layout_height = "wrap_content",
-      layout_marginLeft = "24dp",
-      layout_marginRight = "24dp",
+      layout_marginStart = "24dp",
+      layout_marginEnd = "24dp",
       layout_marginBottom = "16dp",
       text = opts.content or "",
       textSize = AppTextStyle.bodyMedium.size,
@@ -131,11 +184,11 @@ function M.show(opts)
   if opts.title then
     table.insert(scrollContentItems, {
       MaterialTextView, layout_width = "match_parent", layout_height = "wrap_content",
-      layout_marginLeft = "24dp", layout_marginRight = "24dp",
+      layout_marginStart = "24dp", layout_marginEnd = "24dp",
       layout_marginTop = "8dp", layout_marginBottom = "12dp",
-      text = opts.title, textSize = AppTextStyle.titleSmall.size,
-      textColor = colors.primary,
-      typeface = AppTextStyle.titleSmall.font,
+      text = opts.title, textSize = AppTextStyle.titleLarge.size,
+      textColor = colors.onSurface,
+      typeface = AppTextStyle.titleLarge.font,
     })
   end
   table.insert(scrollContentItems, {
@@ -199,6 +252,12 @@ function M.show(opts)
   if opts.onDismiss then sheet.onDismiss = opts.onDismiss end
   dialog = sheet.show()
   sheet.cancelable = opts.cancelable ~= false
+
+  local behavior = sheet.behavior
+  if behavior then
+    behavior.skipCollapsed = true
+    behavior.state = BottomSheetBehavior.STATE_EXPANDED
+  end
 
   if opts.listItems and views.list_container then
     buildListItems(views.list_container, opts.listItems, opts.onItemClick, opts.onItemLongClick, opts.autoDismiss, dialog)

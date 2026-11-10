@@ -7,6 +7,7 @@ local AnswerModel = Extensions.Class(BaseModel)
 
 function AnswerModel:ctor(answerId)
   self.answerId = tostring(answerId)
+  self.actionPending = {}
   self.pageInfo = {}
   self.usedIds = {}
   self.isLeft = false
@@ -37,10 +38,11 @@ function AnswerModel:loadAnswer(answerId, callback, silent)
   local include = '?include=author,content,voteup_count,comment_count,favlists_count,thanks_count,is_author,is_thanked,voting,is_favorited,pagination_info,excerpt,attachment'
   local url = "https://www.zhihu.com/api/v4/answers/" .. tostring(answerId) .. include
 
-  self:fetch(url, nil, function(success, response)
-    if not success then
-      if not silent then self:setError("加载失败") end
-      if callback then callback(false, nil) end
+  self:fetch(url, nil, function(success, response, code)
+    if not success or type(response) ~= "table" or not response.id then
+      local reason = not success and self.error or "未能获取回答内容"
+      if success and not silent then self:setError(reason) end
+      if callback then callback(false, nil, reason, code) end
       return
     end
 
@@ -160,43 +162,53 @@ end
 
 -- 点赞/取消点赞
 function AnswerModel:like(answerId, isCurrentlyLiked, callback)
-  if not self:requireLogin(callback) then
-    return
-  end
+  if not self:requireLogin(callback) then return end
+  local key = tostring(answerId) .. ":vote"
+  if self.actionPending[key] then return end
+  self.actionPending[key] = true
 
   local isUp = not isCurrentlyLiked
   local typeStr = isUp and "up" or "neutral"
-  local url = "https://api.zhihu.com/answers/" .. tostring(answerId) .. "/voters"
+  local resource = self.contentType == "article" and "articles" or "answers"
+  local url = "https://api.zhihu.com/" .. resource .. "/" .. tostring(answerId) .. "/voters"
 
   self:post(url, '{"type":"' .. typeStr .. '"}', { requestHeadKey = Constants.RequestHeadKeys.POST } , function(success)
+    self.actionPending[key] = nil
     if callback then callback(success, isUp) end
   end)
 end
 
 -- 感谢/取消感谢
 function AnswerModel:thank(answerId, isCurrentlyThanked, callback)
-  if not self:requireLogin(callback) then
-    return
-  end
+  if not self:requireLogin(callback) then return end
+  local key = tostring(answerId) .. ":thank"
+  if self.actionPending[key] then return end
+  self.actionPending[key] = true
 
   local isThank = not isCurrentlyThanked
   local url = "https://www.zhihu.com/api/v4/zreaction"
+  local resource = self.contentType == "article" and "articles" or "answers"
 
   if isThank then
-    local data = '{"content_type":"answers","content_id":"' .. tostring(answerId) ..
-    '","action_type":"emojis","action_value":"red_heart"}'
+    local data = json.encode({
+      content_type = resource, content_id = tostring(answerId),
+      action_type = "emojis", action_value = "red_heart",
+    })
     self:post(url, data, { requestHeadKey = Constants.RequestHeadKeys.POST } , function(success)
+      self.actionPending[key] = nil
       if callback then callback(success, isThank) end
     end)
    else
-    local deleteUrl = url .. "?content_type=answers&content_id=" .. tostring(answerId).. "&action_type=emojis&action_value="
+    local deleteUrl = url .. "?content_type=" .. resource .. "&content_id=" .. tostring(answerId).. "&action_type=emojis&action_value="
     self:delete(deleteUrl, { requestHeadKey = Constants.RequestHeadKeys.POST } , function(success)
+      self.actionPending[key] = nil
       if callback then callback(success, isThank) end
     end)
   end
 end
 
 function AnswerModel:destroy()
+  self.actionPending = nil
   self.pageInfo = nil
   self.usedIds = nil
 end

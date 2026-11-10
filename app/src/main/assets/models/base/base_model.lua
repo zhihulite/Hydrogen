@@ -1,6 +1,9 @@
 -- models/base/base_model.lua
 -- 纯数据层基类，提供网络请求、数据缓存、事件监听能力
 
+local Scope = require("core.scope")
+local Store = require("core.store")
+
 local BaseModel = Extensions.Class()
 -- 标记链式方法（标记会被子类自动继承，子类无需重复调用）
 BaseModel:chainUp("destroy")
@@ -15,12 +18,14 @@ function BaseModel:ctor()
   self.requestHeadKey = Constants.RequestHeadKeys.DEFAULT_HEAD -- 请求头 key (对应 _G.Headers)
   self.urlProcessor = nil -- URL/Headers 预处理函数 function(url, headers) return newUrl, newHeaders end
   self.isDestroyed = false -- 销毁标志，销毁后回调不再执行
+  self.scope = Scope()
+  self.store = Store({ loading = false, error = nil, data = nil })
 end
 
 --- 检测 Model 是否未被销毁
 --- @return boolean
 function BaseModel:isAlive()
-  return not self.isDestroyed
+  return self.scope:isAlive()
 end
 
 --- 安全执行回调（如果 Model 已销毁则不执行）
@@ -30,11 +35,7 @@ function BaseModel:runIfAlive(callback)
   if type(callback) ~= "function" then
     error("BaseModel:runIfAlive 必须为 function 类型")
   end
-  return function(...)
-    if self:isAlive() then
-      return callback(...)
-    end
-  end
+  return self.scope:runIfAlive(callback)
 end
 
 --- 未登录守卫：未登录时提示并让回调收到失败结果
@@ -68,14 +69,15 @@ end
 --- @return table headers
 function BaseModel:getHeaders(params)
   if not params then
-    return nil
+    local key = self.requestHeadKey
+    return key and Headers[key] or nil
   end
 
   if params.headers then
     return params.headers
   end
 
-  local requestHeadKey = params.requestHeadKey
+  local requestHeadKey = params.requestHeadKey or self.requestHeadKey
   if requestHeadKey and not Constants.ValidRequestHeadKeys[requestHeadKey] then
     print(string.format("requestHeadKey 非法: %q", requestHeadKey))
   end
@@ -140,6 +142,7 @@ function BaseModel:prepareRequest(url, params, callback)
   end
 
   self.isLoading = true
+  self.store:set({ loading = true })
   self:notifyListeners("loading", true)
 
   local headers = self:getHeaders(params)
@@ -155,10 +158,12 @@ end
 function BaseModel:wrapMutationCallback(callback)
   return self:runIfAlive(function(code, content)
     self.isLoading = false
+    self.store:set({ loading = false })
     self:notifyListeners("loading", false)
 
     local success, errorMsg = self:checkResponseCode(code)
     if not success then
+      errorMsg = errorMsg or "请求失败"
       self:setError(errorMsg)
       self:onLoadError(errorMsg)
       if callback then callback(false, nil, code) end
@@ -193,13 +198,17 @@ function BaseModel:fetch(url, params, callback)
   url, headers = self:prepareRequest(url, params, callback)
   if not url then return end
 
-  -- 使用 runIfAlive 包装网络回调
+  local completed = false
   local wrappedCallback = self:runIfAlive(function(code, content)
+    if completed then return end
+    completed = true
     self.isLoading = false
+    self.store:set({ loading = false })
     self:notifyListeners("loading", false)
 
     local success, errorMsg = self:checkResponseCode(code)
     if not success then
+      errorMsg = errorMsg or "请求失败"
       self:setError(errorMsg)
       self:onLoadError(errorMsg)
       if callback then callback(false, nil, code) end
@@ -207,16 +216,19 @@ function BaseModel:fetch(url, params, callback)
     end
 
     local ok, response = pcall(json.decode, content)
+    if ok then ok, response = pcall(self.parseResponse, self, response, params) end
     if not ok then
+      print("[BaseModel] " .. tostring(response))
       self:setError("数据解析失败")
       self:onLoadError("数据解析失败")
       if callback then callback(false, nil, code) end
       return
     end
 
-    self.data = self:parseResponse(response, params)
+    self.data = response
     self.isLoaded = true
     self.error = nil
+    self.store:set({ data = self.data, error = nil })
 
     self:onLoadSuccess(self.data)
     self:notifyListeners("dataChanged", self.data)
@@ -224,7 +236,7 @@ function BaseModel:fetch(url, params, callback)
     if callback then callback(true, self.data, code) end
   end)
 
-  NetWork.get(url, headers, wrappedCallback)
+  if NetWork.get(url, headers, wrappedCallback) == false then wrappedCallback(-1) end
 end
 
 --- 通用 POST 请求
@@ -269,6 +281,7 @@ end
 --- @param error string 错误信息
 function BaseModel:setError(error)
   self.error = error
+  self.store:set({ error = error })
   self:notifyListeners("error", error)
 end
 
@@ -344,6 +357,8 @@ end
 --- 销毁实例
 function BaseModel:destroy()
   self.isDestroyed = true
+  if self.scope then self.scope:dispose() end
+  if self.store then self.store:destroy() end
   self:clearListeners()
   self.data = nil
   self.error = nil

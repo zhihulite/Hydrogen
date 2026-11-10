@@ -4,7 +4,7 @@
 require("init_app")
 
 import "androidx.viewpager2.widget.ViewPager2"
-import "org.luajvm.android.widget.LuaPager2Adapter"
+import "io.github.zhihulite.hydrogen.lua.widget.LuaPager2Adapter"
 import "com.bumptech.glide.Glide"
 import "com.bumptech.glide.load.engine.DiskCacheStrategy"
 import "java.io.File"
@@ -13,7 +13,7 @@ import "android.view.View"
 import "com.bumptech.glide.request.RequestListener"
 
 local GifDrawableClass = luajava.bindClass("com.bumptech.glide.load.resource.gif.GifDrawable")
-local LuaUtil = luajava.bindClass("org.luajvm.android.util.LuaUtil")
+local LuaUtil = luajava.bindClass("io.github.zhihulite.hydrogen.lua.util.LuaUtil")
 
 local BaseActivity = require("pages.base.base_activity")
 
@@ -33,7 +33,6 @@ function ImageActivity:onCreate(params)
   local imageData = params.data or {}
   local imageIndex = tonumber(params.index) or 0
   self.imageUrls = imageData
-  self.currentIndex = imageIndex
   self.totalCount = #self.imageUrls
 
   if self.totalCount == 0 then
@@ -42,8 +41,7 @@ function ImageActivity:onCreate(params)
     return
   end
 
-  self:setupEdgeToEdge({})
-  self:setFullScreen()
+  self.currentIndex = math.max(0, math.min(math.floor(imageIndex), self.totalCount - 1))
 end
 
 function ImageActivity:initLayout()
@@ -51,6 +49,16 @@ function ImageActivity:initLayout()
 end
 
 function ImageActivity:initViews()
+  if self.totalCount == 0 then return end
+  self:setupEdgeToEdge({
+    top = { { view = self.views.close_btn, useMargin = true } },
+    bottom = {
+      { view = self.views.bottom_bar, useMargin = true },
+      { view = self.views.download_btn, useMargin = true },
+    },
+  })
+  self:setFullScreen()
+  self.views.close_btn.onClick = function() activity.finish() end
   self:updatePageInfo()
   self:setupViewPager()
 
@@ -75,23 +83,29 @@ function ImageActivity:setupViewPager()
 
   viewPager.adapter = self.adapter
   viewPager.offscreenPageLimit = 1
-  viewPager.registerOnPageChangeCallback(luajava.override(ViewPager2.OnPageChangeCallback, {
-    onPageSelected = function(super, position)
+  self.pageCallback = luajava.override(ViewPager2.OnPageChangeCallback, {
+    onPageSelected = self:runIfAlive(function(super, position)
       self.currentIndex = position
       self:updatePageInfo()
       self:loadImage(position)
-    end
-  }))
-
+    end),
+  })
+  viewPager.registerOnPageChangeCallback(self.pageCallback)
   viewPager.setCurrentItem(self.currentIndex, false)
+  self:loadImage(self.currentIndex)
 end
 
 function ImageActivity:loadImage(index)
   local imgidx = index + 1
   if not self.imageUrls[imgidx] or not self.pageViews[index] then return end
 
-  local views = self.pageViews[index].ids
-  if views.photo_view.drawable ~= nil then return end
+  local page = self.pageViews[index]
+  local views = page.ids
+  if page.loading or views.photo_view.drawable ~= nil then return end
+  page.loading = true
+  views.retry_btn.visibility = View.GONE
+  views.retry_btn.onClick = function() self:loadImage(index) end
+  views.photo_view.contentDescription = "第 " .. imgidx .. " 张图片"
 
   local url = self:processImageUrl(self.imageUrls[imgidx])
   views.loading_container.visibility = View.VISIBLE
@@ -108,6 +122,7 @@ function ImageActivity:loadImage(index)
     -- 这两个回调在 Activity 销毁后仍可能执行
     onResourceReady = self:runIfAlive(function(resource, model, target, dataSource, isFirstResource)
       if not self.pageViews or not self.pageViews[index] then return end
+      page.loading = false
       local v = self.pageViews[index].ids
       if v then
         v.loading_container.visibility = View.GONE
@@ -117,12 +132,12 @@ function ImageActivity:loadImage(index)
     end),
     onLoadFailed = self:runIfAlive(function(e, model, target, isFirstResource)
       if not self.pageViews or not self.pageViews[index] then return end
+      page.loading = false
       local v = self.pageViews[index].ids
       if v then
         v.loading_container.visibility = View.GONE
-        v.photo_view.visibility = View.VISIBLE
+        v.retry_btn.visibility = View.VISIBLE
       end
-      tip("图片加载失败")
       return false
     end)
   }))
@@ -153,10 +168,10 @@ end
 
 function ImageActivity:toggleBottomBar()
   self.bottomBarVisible = not self.bottomBarVisible
+  self.views.close_btn.visibility = self.bottomBarVisible and View.VISIBLE or View.GONE
   self.views.bottom_bar.visibility = self.bottomBarVisible and View.VISIBLE or View.GONE
   self.views.download_btn.visibility = self.bottomBarVisible and View.VISIBLE or View.GONE
 end
-
 
 function ImageActivity:shareCurrentImage()
   local currentIndex = self.currentIndex
@@ -192,7 +207,6 @@ function ImageActivity:shareCurrentImage()
   end))
 end
 
-
 function ImageActivity:downloadCurrentImage()
   local url = self.imageUrls[self.currentIndex + 1]
   if not url then return end
@@ -213,6 +227,10 @@ function ImageActivity:setFullScreen()
 end
 
 function ImageActivity:onDestroy()
+  if self.pageCallback then
+    self.views.view_pager.unregisterOnPageChangeCallback(self.pageCallback)
+    self.pageCallback = nil
+  end
   if self.pageViews then
     for _, page in pairs(self.pageViews) do
       if page.ids and page.ids.photo_view then
@@ -220,6 +238,7 @@ function ImageActivity:onDestroy()
       end
     end
   end
+  self.adapter = nil
   self.pageViews = nil
   self.imageUrls = nil
 end

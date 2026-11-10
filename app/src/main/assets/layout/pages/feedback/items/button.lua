@@ -1,26 +1,23 @@
 -- layout/pages/feedback/items/button.lua
 -- 反馈页面底部操作按钮
 
-import "androidx.appcompat.widget.LinearLayoutCompat"
 import "com.google.android.material.button.MaterialButton"
-
-local colors = AppTheme.colors
+import "androidx.appcompat.widget.LinearLayoutCompat"
 
 return {
   LinearLayoutCompat,
+  id = "bottom_bar",
   layout_width = "fill",
   layout_height = "wrap",
-  gravity = "center",
-  padding = "24dp",
+  padding = AppSpacing.xl,
   {
-    MaterialButton,
+    Helpers.MaterialWidgets.Button_Filled_Medium_Round,
     id = "button",
-    layout_width = "wrap",
-    layout_height = "48dp",
-    textColor = colors.onPrimary,
-    backgroundColor = colors.primary,
-    cornerRadius = "24dp",
-    textSize = AppTextStyle.labelSmall.size,
-    typeface = AppTextStyle.labelSmall.font,
-  }
+    layout_width = "fill",
+    layout_height = "wrap",
+    minHeight = "56dp",
+    iconGravity = MaterialButton.ICON_GRAVITY_TEXT_START,
+    icon = Helpers.Static.materialDrawable("twotone_send", 24, true),
+    text = "仍要反馈问题",
+  },
 }

@@ -1,54 +1,47 @@
 -- layout/cards/hot.lua
--- 热榜卡片
+-- 热榜排名、标题、可选热度和缩略图
 
 import "androidx.appcompat.widget.LinearLayoutCompat"
 import "com.google.android.material.imageview.ShapeableImageView"
 import "com.google.android.material.shape.ShapeAppearanceModel"
-import "android.view.View"
+import "com.google.android.material.card.MaterialCardView"
 
 local L = Helpers.Layout
+local shape = ShapeAppearanceModel.builder().setAllCornerSizes(dp2px(16)).build()
 
--- 创建圆角 ShapeAppearanceModel (8dp圆角)
-local cornerShapeBuilder = ShapeAppearanceModel.builder()
-cornerShapeBuilder.allCornerSizes = dp2px(8)
-local cornerShapeModel = cornerShapeBuilder.build()
-
-return L.card({ style = "basic", inner = { orientation = "horizontal", layout_width = "fill", layout_height = "wrap_content" } },
-L.text("rank", AppTextStyle.titleSmall, "1", {
-  layout_width = "32dp",
-  gravity = "center",
-}),
-{
-  LinearLayoutCompat,
-  layout_width = 0,
-  layout_weight = 1,
-  orientation = "vertical",
-  layout_marginStart = AppSpacing.md,
-  L.text("title", AppTextStyle.titleSmall, "热点标题"),
+return L.card({
+  horizontal = true,
+  layout_marginTop = "3dp",
+  inner = { layout_width = "fill", minHeight = "80dp", gravity = "center_vertical" },
+},
+  {
+    MaterialCardView,
+    id = "rank_badge",
+    layout_width = "40dp",
+    layout_height = "40dp",
+    radius = "20dp",
+    strokeWidth = 0,
+    cardElevation = 0,
+    L.text("rank", AppTextStyle.titleMedium, nil, { layout_gravity = "center" }),
+  },
   {
     LinearLayoutCompat,
-    id = "heat_row",
-    orientation = "horizontal",
-    layout_width = "wrap_content",
-    layout_height = "wrap_content",
-    layout_marginTop = AppSpacing.md,
-    L.text("heat", AppTextStyle.bodySmall, "热度")
-  }
-},
-{
-  LinearLayoutCompat,
-  id = "image_container",
-  layout_width = "wrap_content",
-  layout_height = "wrap_content",
-  layout_marginStart = AppSpacing.lg,
-  gravity = "center_vertical",
+    layout_width = 0,
+    layout_weight = 1,
+    orientation = "vertical",
+    layout_marginStart = AppSpacing.lg,
+    L.text("title", AppTextStyle.titleMedium),
+    L.text("heat", AppTextStyle.bodyMedium, nil, {
+      layout_marginTop = AppSpacing.sm, textColor = AppTheme.colors.onSurfaceVariant,
+    }),
+  },
   {
     ShapeableImageView,
     id = "image",
     layout_width = "80dp",
     layout_height = "60dp",
+    layout_marginStart = AppSpacing.lg,
     scaleType = "centerCrop",
-    shapeAppearanceModel = cornerShapeModel,
+    shapeAppearanceModel = shape,
   }
-}
 )

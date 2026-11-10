@@ -3,9 +3,9 @@
 
 import "androidx.appcompat.widget.LinearLayoutCompat"
 import "com.google.android.material.progressindicator.LinearProgressIndicator"
-import "org.luajvm.android.widget.LuaWebView"
+import "io.github.zhihulite.hydrogen.lua.widget.LuaWebView"
 import "com.google.android.material.appbar.MaterialToolbar"
-import "com.hydrogen.view.CustomSwipeRefresh"
+import "io.github.zhihulite.hydrogen.view.CustomSwipeRefresh"
 import "android.view.View"
 
 local colors = AppTheme.colors

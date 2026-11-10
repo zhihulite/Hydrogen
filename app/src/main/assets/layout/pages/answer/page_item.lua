@@ -1,11 +1,8 @@
 -- layout/pages/answer/page_item.lua
 -- answer viewpager2 单页布局
 
-import "org.luajvm.android.widget.NestedLuaWebView"
-import "com.google.android.material.imageview.ShapeableImageView"
-import "com.google.android.material.progressindicator.LinearProgressIndicator"
+import "io.github.zhihulite.hydrogen.lua.widget.LuaScrollWebView"
 import "androidx.appcompat.widget.LinearLayoutCompat"
-import "com.google.android.material.card.MaterialCardView"
 import "android.view.View"
 import "android.widget.FrameLayout"
 
@@ -13,69 +10,57 @@ local L = Helpers.Layout
 
 local colors = AppTheme.colors
 
-local circleShapeModel = L.circleShape()
-local authorCardLayout =
-{
-  LinearLayoutCompat,
-  id = "user_card_wrapper",
-  layout_width = "fill",
-  layout_height = "wrap_content",
-  {
-    MaterialCardView,
-    id = "user_card",
-    layout_width = "fill",
-    layout_height = "wrap_content",
-    layout_margin = AppSpacing.xl,
-    layout_marginTop = 0,
-    layout_marginBottom = 0,
-    {
-      LinearLayoutCompat,
-      id = "userinfo",
-      layout_width = "fill",
-      layout_height = "wrap_content",
-      orientation = "horizontal",
-      gravity = "center_vertical",
-      padding = AppSpacing.content,
-      {
-        ShapeableImageView,
-        id = "user_avatar",
-        layout_width = "48dp",
-        layout_height = "48dp",
-        shapeAppearanceModel = circleShapeModel,
-      },
-      {
-        LinearLayoutCompat,
-        layout_width = 0,
-        layout_weight = 1,
-        layout_height = "wrap_content",
-        orientation = "vertical",
-        layout_marginLeft = AppSpacing.lg,
-        L.text("user_name", AppTextStyle.titleSmall, nil, { layout_width = "wrap", maxLines = 1, ellipsize = "end" }),
-        L.text("user_headline", AppTextStyle.bodySmall, nil, { layout_width = "wrap", maxLines = 1, ellipsize = "end", layout_marginTop = AppSpacing.xs }),
-      },
-    },
-  },
-}
-
 return {
   FrameLayout,
   id = "root",
   layout_width = "fill",
   layout_height = "fill",
-  backgroundColor = colors.background,
+  backgroundColor = colors.surface,
   {
-    NestedLuaWebView,
+    LuaScrollWebView,
     id = "webview",
     layout_width = "fill",
     layout_height = "fill",
     visibility = View.GONE,
   },
-  authorCardLayout,
+  Layouts.pages.answer.reading_header,
+  Layouts.common.reading_skeleton,
   {
-    LinearProgressIndicator,
+    Helpers.MaterialWidgets.LinearProgress_Wavy,
     id = "progress",
     layout_width = "fill",
-    layout_height = "2dp",
+    layout_height = "wrap_content",
     visibility = View.GONE,
+  },
+  {
+    LinearLayoutCompat,
+    id = "error_view",
+    layout_width = "fill",
+    layout_height = "fill",
+    gravity = "center",
+    orientation = "vertical",
+    visibility = View.GONE,
+    backgroundColor = colors.surface,
+    padding = AppSpacing.content,
+    L.text("error_title", AppTextStyle.titleMedium, "加载失败", { gravity = "center" }),
+    L.text("error_subtitle", AppTextStyle.bodyMedium, nil, {
+      gravity = "center",
+      layout_marginTop = AppSpacing.sm,
+    }),
+    {
+      Helpers.MaterialWidgets.Button_Filled_Medium_Round,
+      id = "login_btn",
+      layout_marginTop = AppSpacing.xl,
+      minHeight = "48dp",
+      visibility = View.GONE,
+      text = "去登录",
+    },
+    {
+      Helpers.MaterialWidgets.Button_Tonal_Medium_Round,
+      id = "retry_btn",
+      layout_marginTop = AppSpacing.xl,
+      minHeight = "48dp",
+      text = "重新加载",
+    },
   },
 }

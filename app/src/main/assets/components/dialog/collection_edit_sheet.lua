@@ -7,7 +7,10 @@ import "androidx.appcompat.widget.LinearLayoutCompat"
 import "com.google.android.material.bottomsheet.BottomSheetDialog"
 import "com.google.android.material.textview.MaterialTextView"
 import "com.google.android.material.materialswitch.MaterialSwitch"
-import "android.view.View"
+import "android.widget.ScrollView"
+import "com.google.android.material.bottomsheet.BottomSheetBehavior"
+
+local Scope = require("core.scope")
 
 local L = Helpers.Layout
 
@@ -24,16 +27,14 @@ function M.show(opts)
   local self = {}
   setmetatable(self, { __index = M })
 
-  self.opts = opts
   self.views = {}
   self.isSaving = false
   local isEdit = opts.collectionId ~= nil and opts.collectionId ~= ""
 
-  local colors = AppTheme.colors
+  local scope = Scope()
 
   local layout = {
-    LinearLayoutCompat,
-    orientation = "vertical",
+    ScrollView,
     layout_width = "match_parent",
     layout_height = "wrap_content",
     {
@@ -45,7 +46,7 @@ function M.show(opts)
       {
         MaterialTextView,
         text = isEdit and "编辑收藏夹" or "创建收藏夹",
-        textSize = AppTextStyle.titleSmall.size,
+        textSize = AppTextStyle.headlineSmall.size,
         textColor = AppTextStyle.titleSmall.color,
         typeface = AppTextStyle.titleSmall.font,
         layout_marginBottom = "16dp",
@@ -58,9 +59,10 @@ function M.show(opts)
         typeface = AppTextStyle.bodySmall.font,
         layout_marginBottom = "4dp",
       },
-      L.edit("name_input", AppTextStyle.bodyMedium, "请输入收藏夹名称", {
+      L.edit("name_input", AppTextStyle.bodyLarge, "请输入收藏夹名称", {
         layout_height = "wrap_content",
         text = opts.name or "",
+        singleLine = true,
         layout_marginBottom = "16dp",
       }),
       {
@@ -71,7 +73,7 @@ function M.show(opts)
         typeface = AppTextStyle.bodySmall.font,
         layout_marginBottom = "4dp",
       },
-      L.edit("desc_input", AppTextStyle.bodyMedium, "请输入描述", {
+      L.edit("desc_input", AppTextStyle.bodyLarge, "请输入描述", {
         layout_height = "wrap_content",
         text = opts.description or "",
         maxLines = 3,
@@ -95,6 +97,7 @@ function M.show(opts)
         {
           MaterialSwitch,
           id = "public_switch",
+          contentDescription = "仅自己可见",
           checked = opts.isPublic == false,
         }
       },
@@ -117,6 +120,7 @@ function M.show(opts)
         {
           MaterialSwitch,
           id = "default_switch",
+          contentDescription = "设为默认收藏夹",
           checked = opts.isDefault or false,
         }
       },
@@ -132,13 +136,15 @@ function M.show(opts)
           layout_width = "wrap_content",
           layout_height = "wrap_content",
           text = "取消",
-          layout_marginRight = "8dp",
+          layout_marginEnd = "8dp",
         },
         {
-          Helpers.MaterialWidgets.Button_Text,
+          Helpers.MaterialWidgets.Button_Filled_Medium_Round,
           id = "save_btn",
-          layout_width = "wrap_content",
+          layout_width = 0,
+          layout_weight = 1,
           layout_height = "wrap_content",
+      minHeight = "56dp",
           text = isEdit and "保存" or "创建",
         }
       }
@@ -152,7 +158,12 @@ function M.show(opts)
 
   local behavior = self.bottomSheet.behavior
   behavior.skipCollapsed = true
-  behavior.peekHeight = -1
+  behavior.state = BottomSheetBehavior.STATE_EXPANDED
+  self.bottomSheet.onDismiss = function()
+    scope:dispose()
+    self.views, self.root, self.bottomSheet = nil, nil, nil
+    if opts.onDismiss then opts.onDismiss() end
+  end
 
   self.views.cancel_btn.onClick = function()
     self.bottomSheet.dismiss()
@@ -178,38 +189,23 @@ function M.show(opts)
     self.isSaving = true
     self.views.save_btn.enabled = false
 
-    local function doRequest(url, postData)
-      if isEdit then
-        NetWork.put(url, postData, Headers.post, function(code)
-          self.isSaving = false
-          self.views.save_btn.enabled = true
-          if code == 200 then
-            tip("保存成功")
-            if opts.onSuccess then opts.onSuccess(opts.collectionId, name) end
-            self.bottomSheet.dismiss()
-           else
-            tip("保存失败")
-            if opts.onError then opts.onError("保存失败") end
-          end
-        end)
-       else
-
-        NetWork.post(url, postData, Headers.post, function(code, content)
-          self.isSaving = false
-          self.views.save_btn.enabled = true
-          if code == 200 then
-            local data = json.decode(content)
-            local newId = tostring(data.collection and data.collection.id or "")
-            tip("创建成功")
-            if opts.onSuccess then opts.onSuccess(newId, name) end
-            self.bottomSheet.dismiss()
-           else
-            tip("创建失败")
-            if opts.onError then opts.onError("创建失败") end
-          end
-        end)
+    local onSaved = scope:runIfAlive(function(code, content)
+      self.isSaving = false
+      self.views.save_btn.enabled = true
+      local id = opts.collectionId
+      if code == 200 and not isEdit then
+        local ok, data = pcall(json.decode, content)
+        if ok and type(data) == "table" and type(data.collection) == "table" then id = data.collection.id end
       end
-    end
+      if code == 200 and id and id ~= "" then
+        tip(isEdit and "保存成功" or "创建成功")
+        if opts.onSuccess then opts.onSuccess(tostring(id), name) end
+        self.bottomSheet.dismiss()
+       else
+        local message = isEdit and "保存失败" or "创建失败"
+        if opts.onError then opts.onError(message) else tip(message) end
+      end
+    end)
 
     local postData = json.encode({
       title = name,
@@ -218,14 +214,13 @@ function M.show(opts)
       is_default = isDefault
     })
 
-    if isEdit then
-      doRequest("https://api.zhihu.com/collections/" .. opts.collectionId, postData)
-     else
-      doRequest("https://api.zhihu.com/collections", postData)
-    end
+    local request = isEdit and NetWork.put or NetWork.post
+    local url = "https://api.zhihu.com/collections" .. (isEdit and "/" .. opts.collectionId or "")
+    if request(url, postData, Headers.post, onSaved) == false then onSaved(-1) end
   end
 
   self.bottomSheet.show()
+  return self.bottomSheet
 end
 
 return M

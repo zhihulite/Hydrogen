@@ -57,9 +57,6 @@ function M.build()
     if token then
       appHeaders["Authorization"] = "Bearer " .. token
     end
-  elseif Extensions.Account.isLoggedIn() then
-    -- 已登录而凭证为空：登录态已过期
-    tip("登录已过期，请重新登录")
   end
 
   return setmetatable({

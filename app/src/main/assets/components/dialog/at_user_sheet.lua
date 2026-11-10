@@ -6,10 +6,10 @@ local M = {}
 import "androidx.appcompat.widget.LinearLayoutCompat"
 import "androidx.recyclerview.widget.RecyclerView"
 import "com.google.android.material.bottomsheet.BottomSheetDialog"
-import "android.view.View"
+import "com.google.android.material.appbar.MaterialToolbar"
 
 local AtUserModel = require("models.user.at_user_model")
-local SafeLinearLayoutManager = luajava.bindClass("com.hydrogen.SafeLinearLayoutManager")
+local SafeLinearLayoutManager = luajava.bindClass("io.github.zhihulite.hydrogen.SafeLinearLayoutManager")
 local L = Helpers.Layout
 
 function M.show(opts)
@@ -30,9 +30,18 @@ function M.show(opts)
     orientation = "vertical",
     layout_width = "match_parent",
     layout_height = "wrap_content",
-    L.edit("search_input", AppTextStyle.bodyMedium, "搜索用户", {
+    {
+      MaterialToolbar,
+      id = "toolbar",
+      layout_width = "fill",
+      layout_height = "64dp",
+    },
+    L.edit("search_input", AppTextStyle.bodyLarge, "搜索用户", {
+      singleLine = true,
       layout_height = "wrap_content",
-      layout_margin = "12dp",
+      layout_marginStart = AppSpacing.xl,
+      layout_marginEnd = AppSpacing.xl,
+      layout_marginBottom = AppSpacing.md,
     }),
     {
       RecyclerView,
@@ -51,10 +60,10 @@ function M.show(opts)
 
   -- 搜索监听（300ms 防抖与过期响应丢弃由 Model 层 setKeyword 处理）
   views.search_input.addTextChangedListener({
-    onTextChanged = function(text)
+    onTextChanged = model:runIfAlive(function(text)
       local keyword = tostring(text):gsub("^%s+", ""):gsub("%s+$", "")
       model:setKeyword(keyword)
-    end
+    end)
   })
 
   -- 创建并显示 BottomSheet
@@ -62,12 +71,17 @@ function M.show(opts)
   bottomSheet.contentView = root
   model:setBottomSheet(bottomSheet)
 
-  -- 关闭时销毁 Model
+  Helpers.UI.setupToolbar(views.toolbar, {
+    title = "提及用户",
+    navCallback = function() bottomSheet.dismiss() end,
+  })
   bottomSheet.onDismiss = function()
     model:destroy()
+    if opts.onDismiss then opts.onDismiss() end
   end
 
   bottomSheet.show()
+  return bottomSheet
 end
 
 return M

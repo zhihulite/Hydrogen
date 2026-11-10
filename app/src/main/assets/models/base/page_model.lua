@@ -5,7 +5,8 @@
 
 local BaseModel = require("models.base.base_model")
 import "androidx.recyclerview.widget.RecyclerView"
-local SafeLinearLayoutManager = luajava.bindClass("com.hydrogen.SafeLinearLayoutManager")
+local SafeLinearLayoutManager = luajava.bindClass("io.github.zhihulite.hydrogen.SafeLinearLayoutManager")
+local ListSkeleton = require("components.views.list_skeleton")
 
 local PageModel = Extensions.Class(BaseModel)
 
@@ -67,26 +68,29 @@ function PageModel:setupSingle(recyclerView, swipeRefresh)
 
   self.recyclerView.layoutManager = SafeLinearLayoutManager(activity)
   self.adapter = self:createAdapter()
-  self.recyclerView.adapter = self.adapter
+  if not self.recyclerView.adapter then
+    self.recyclerView.adapter = self.adapter
+  end
 
   if self.swipeRefresh then
-    Helpers.UI.setupSwipeRefresh(self.swipeRefresh, function()
-      self:refresh()
-    end)
+    Helpers.UI.setupSwipeRefresh(self.swipeRefresh, self:runIfAlive(function() self:refresh() end))
   end
 
   if self.enableLoadMore then
-    self.recyclerView.addOnScrollListener(luajava.override(RecyclerView.OnScrollListener, {
+    self.scrollListener = luajava.override(RecyclerView.OnScrollListener, {
       onScrolled = function(super, rv, dx, dy)
-        if dy > 0 and not self.isLoading and self.hasNextPage then
+        if self:isAlive() and dy > 0 and not self.isLoading and self.hasNextPage and #self.items > 0 then
           local lm = rv.layoutManager
           if lm.findLastVisibleItemPosition() >= self.adapter.itemCount - 5 then
             self:loadMore()
           end
         end
       end
-    }))
+    })
+    self.recyclerView.addOnScrollListener(self.scrollListener)
   end
+  self.skeleton = ListSkeleton.attach(recyclerView, recyclerView.adapter, self:runIfAlive(function() self:refresh() end))
+  self.store:set({ items = self.items, loading = false, error = nil })
 end
 
 -- 确保数据已加载（无数据时自动刷新）
@@ -122,43 +126,49 @@ function PageModel:load(params)
   end
 
   self.isLoading = true
-  if self.swipeRefresh and isRefresh then
+  if #self.items == 0 and self.skeleton then
+    self.skeleton:show()
+    if self.swipeRefresh then self.swipeRefresh.refreshing = false end
+   elseif self.swipeRefresh and isRefresh then
     self.swipeRefresh.refreshing = true
   end
 
   self:fetch(url, params, function(success, data)
     self.isLoading = false
-    self.hasLoaded = true
-
     if self.swipeRefresh then
       self.swipeRefresh.refreshing = false
     end
 
-    if success and data then
-      if isRefresh then
-        table.clear(self.items)
-      end
-      for _, item in ipairs(data) do
-        table.insert(self.items, item)
-      end
+    if not success or type(data) ~= "table" then
+      if self.skeleton then self.skeleton:finish(#self.items, self.error or "加载失败") end
+      return
+    end
+    self.hasLoaded = true
+    if isRefresh then
+      table.clear(self.items)
+    end
+    for _, item in ipairs(data) do
+      table.insert(self.items, item)
+    end
 
-      if self.adapter then
-        self.adapter.notifyDataSetChanged()
-      end
+    if self.skeleton then self.skeleton:finish(#self.items) end
+    if self.adapter then
+      self.adapter.notifyDataSetChanged()
+    end
+    self.store:set({ items = self.items })
 
-      self.hasNextPage = self:hasMore(data, params)
+    self.hasNextPage = self:hasMore(data, params)
 
-      if self.needCheckFullPage then
-        self.recyclerView.postDelayed({
-          run = self:runIfAlive(function()
-            if self:isLastItemVisible() then
-              self:loadMore()
-             else
-              self.needCheckFullPage = false
-            end
-          end)
-        }, 50)
-      end
+    if self.needCheckFullPage and self.enableLoadMore and self.hasNextPage and #data > 0 then
+      self.recyclerView.postDelayed({
+        run = self:runIfAlive(function()
+          if self:isLastItemVisible() then
+            self:loadMore()
+           else
+            self.needCheckFullPage = false
+          end
+        end)
+      }, 50)
     end
   end)
 end
@@ -177,6 +187,7 @@ end
 
 -- 清空数据
 function PageModel:clear()
+  if self.skeleton then self.skeleton:hide() end
   table.clear(self.items)
   if self.adapter then
     self.adapter.notifyDataSetChanged()
@@ -216,6 +227,12 @@ end
 
 -- 销毁
 function PageModel:destroy()
+  if self.scrollListener and Helpers.UI.isViewAlive(self.recyclerView) then
+    self.recyclerView.removeOnScrollListener(self.scrollListener)
+  end
+  self.scrollListener = nil
+  if self.skeleton then self.skeleton:destroy() end
+  self.skeleton = nil
   self.adapter = nil
   self.recyclerView = nil
   self.swipeRefresh = nil

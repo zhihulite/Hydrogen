@@ -1,35 +1,35 @@
 -- layout/cards/daily.lua
--- 日报卡片
+-- 每期日报日期、头图、主故事与更多故事标题
 
 import "androidx.appcompat.widget.LinearLayoutCompat"
-import "com.google.android.material.imageview.ShapeableImageView"
-import "com.google.android.material.shape.ShapeAppearanceModel"
 
 local L = Helpers.Layout
-
 local colors = AppTheme.colors
 
--- 创建圆角 ShapeAppearanceModel (8dp圆角)
-local cornerShapeBuilder = ShapeAppearanceModel.builder()
-cornerShapeBuilder.allCornerSizes = dp2px(8)
-local cornerShapeModel = cornerShapeBuilder.build()
-
-return L.card({ style = "basic", strokeColor = colors.outline, inner = { orientation = "horizontal", layout_width = "fill", layout_height = "wrap_content", gravity = "center_vertical" } },
-L.text("title", AppTextStyle.titleSmall, nil, { layout_width = 0, layout_weight = 1, layout_height = "wrap_content", maxLines = 3, ellipsize = "end" }),
-{
+return {
   LinearLayoutCompat,
-  id = "image_container",
-  layout_width = "wrap_content",
-  layout_height = "wrap_content",
-  layout_marginStart = AppSpacing.lg,
-  gravity = "center_vertical",
-  {
-    ShapeableImageView,
-    id = "image",
-    layout_width = "80dp",
-    layout_height = "60dp",
-    scaleType = "centerCrop",
-    shapeAppearanceModel = cornerShapeModel,
-  }
+  layout_width = "fill",
+  layout_height = "wrap",
+  orientation = "vertical",
+  paddingStart = AppSpacing.xl,
+  paddingEnd = AppSpacing.xl,
+  paddingTop = AppSpacing.xl,
+  L.text("date", AppTextStyle.headlineLarge, nil, { textSize = 30 }),
+  L.text("weekday", AppTextStyle.bodyMedium, nil, {
+    textSize = 15, textColor = colors.onSurfaceVariant, layout_marginTop = AppSpacing.sm,
+  }),
+  L.card({
+    noMargin = true,
+    layout_marginTop = AppSpacing.xl,
+    radius = "24dp",
+    cardBackgroundColor = colors.surface,
+    inner = {
+      layout_width = "fill", paddingStart = 0, paddingEnd = 0, paddingTop = 0, paddingBottom = AppSpacing.md,
+    },
+  },
+    L.text("title", AppTextStyle.titleLarge, nil, { textSize = 20, layout_marginTop = AppSpacing.lg }),
+    L.text("subtitle", AppTextStyle.bodyMedium, nil, {
+      textColor = colors.onSurfaceVariant, layout_marginTop = AppSpacing.sm,
+    })
+  ),
 }
-)

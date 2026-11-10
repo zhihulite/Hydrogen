@@ -153,31 +153,15 @@ function M.saveImageFromUrl(url, options, callback)
     if options.mimeType then mimeType = options.mimeType end
     local subDir = options.subDir or "Hydrogen"
     local relativePath = Environment.DIRECTORY_PICTURES .. "/" .. subDir
-    local isGif = (mimeType == "image/gif")
-    local saveOpts = {
-      fileName = fileName, mimeType = mimeType,
-      relativePath = relativePath, quality = options.quality or 95,
-      type = isGif and "gif" or "auto",
-    }
 
-    local function onSaved(ok)
+    activity.saveImage(bytes, fileName, mimeType, relativePath, function(ok)
       if ok then
         callback(true, nil, nil)
         tip("已保存到相册")
        else
         callback(false, nil, "保存失败")
       end
-    end
-
-    if Build.VERSION.SDK_INT >= 29 then
-      -- MediaStore 落盘是纯 IO，放到 IO 线程执行，结果回主线程收；
-      -- 低版本要先走运行时权限申请（UI 操作），必须留在主线程
-      task(function()
-        return Extensions.File.save(bytes, saveOpts)
-      end, onSaved)
-     else
-      Extensions.File.save(bytes, saveOpts, onSaved)
-    end
+    end)
   end
 
   -- data: URI

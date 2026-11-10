@@ -16,8 +16,8 @@ local SETTINGS = {
   { name = "SMART_NO_IMAGE", default = false, desc = "智能无图模式" },
   { name = "FONT_SIZE", default = 20, desc = "字体大小 sp" },
   { name = "PAGE_MARGIN", default = 12, desc = "页边距 dp" },
-  { name = "CARD_GAP", default = 6, desc = "卡片间距 dp" },
-  { name = "CARD_PADDING", default = 12, desc = "卡片内边距 dp" },
+  { name = "CARD_GAP", default = 8, desc = "卡片间距 dp" },
+  { name = "CARD_PADDING", default = 16, desc = "卡片内边距 dp" },
   { name = "FEED_CACHE", default = 100, desc = "Feed缓存数量" },
   { name = "HOME_TAB_ORDER", default = "推荐,热榜,关注,推荐", desc = "主页标签顺序" },
   { name = "ANSWER_SINGLE_PAGE", default = false, desc = "回答单页模式" },
@@ -25,7 +25,6 @@ local SETTINGS = {
   { name = "CODE_WRAP", key = "answer_code_wrap", default = true, desc = "回答页代码块自动换行" },
   { name = "SCROLL_SENSE", key = "answer_scroll_sense", default = 2.5, desc = "左右滑切换回答的倍数阈值" },
   { name = "SWITCH_WEBVIEW", default = false, desc = "切换WebView" },
-  { name = "USE_SYSTEM_FONT", default = false, desc = "使用系统字体" },
   { name = "CUSTOM_WEB_FONT", default = nil, desc = "自定义网页字体" },
   { name = "BLOCK_WORDS", default = nil, desc = "屏蔽词列表" },
 
@@ -60,8 +59,8 @@ local SETTINGS = {
   { name = "ALLOW_LOAD_CODE", default = false, desc = "允许加载代码" },
   { name = "ERUDA", default = false, desc = "Eruda调试工具" },
   { name = "AUTO_CHECK_UPDATE", default = true, desc = "自动检测更新" },
+  { name = "MAINTENANCE_NOTICE_SHOWN", default = false, desc = "已确认维护状态提示" },
   { name = "UDID", default = nil, desc = "唯一id" },
-  { name = "SEARCH_URL_TEMPLATE", default = "https://www.bing.com/search?q=site%3Azhihu.com%20", desc = "搜索引擎模板" },
   { name = "FEED_CACHE_TIP", default = false, desc = "主页重复缓存提示" },
   { name = "IGNORED_VERSION", default = nil, desc = "忽略版本号" },
 }
@@ -78,6 +77,37 @@ end
 M.Agreements = {
   { title = "用户协议", name = "user_agreement" },
   { title = "隐私政策", name = "privacy_policy" },
+}
+
+-- 路由名常量：调用侧统一引用，避免散落裸字符串
+M.Routes = {
+  welcome = "welcome",
+  main = "main",
+  login = "login",
+  image = "image",
+  home = "home",
+  answer = "answer",
+  browser = "browser",
+  question = "question",
+  feedback = "feedback",
+  people = "people",
+  people_more = "people_more",
+  people_list = "people_list",
+  collection = "collection",
+  topic = "topic",
+  content = "content",
+  search = "search",
+  search_result = "search_result",
+  history = "history",
+  local_content = "local_content",
+  local_list = "local_list",
+  settings = "settings",
+  about = "about",
+  theme_picker = "theme_picker",
+  page_layout = "page_layout",
+  open_source = "open_source",
+  scan = "scan",
+  report = "report",
 }
 
 -- 请求头身份 key（对应 _G.Headers 的字段，model 经 requestHeadKey 选用）

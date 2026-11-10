@@ -3,7 +3,6 @@
 
 local M = {}
 
-import "com.google.android.material.dialog.MaterialAlertDialogBuilder"
 import "android.widget.CompoundButton"
 import "android.view.View"
 
@@ -14,11 +13,11 @@ function M.show()
   local views = {}
   local hasFont = Extensions.Config.getString(SharedDataKeys.CUSTOM_WEB_FONT, "") ~= ""
 
-  MaterialAlertDialogBuilder(activity)
-  .setTitle("自定义网页字体")
-  .setView(loadlayout(Layouts.pages.settings.dialogs.custom_font, views))
-  .setPositiveButton("关闭", nil)
-  .show()
+  Helpers.MaterialDialog.show({
+    title = "自定义网页字体",
+    view = loadlayout(Layouts.pages.settings.dialogs.custom_font, views),
+    positiveText = "关闭",
+  })
 
   views.font_switch.checked = hasFont
   views.font_container.visibility = hasFont and View.VISIBLE or View.GONE
@@ -45,13 +44,13 @@ function M.show()
 
   -- 选中的字体拷进软件目录后再落配置，配置里存的是拷贝后的路径
   views.choose_file_btn.onClick = function()
-    Extensions.File.pickFile("font/ttf", function(uri, name)
+    activity.pickFile("font/ttf", function(uri, name)
       if uri then
         local destDir = Extensions.File.getAppDir("fonts")
         Extensions.File.mkdir(destDir)
         local destPath = destDir .. "/" .. name
 
-        if Extensions.File.copyFromUri(uri, destPath) then
+        if activity.copyUriTo(uri, destPath) then
           Extensions.Config.set(SharedDataKeys.CUSTOM_WEB_FONT, destPath)
           tip("字体已选择，重启生效")
          else

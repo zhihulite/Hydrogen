@@ -1,5 +1,5 @@
 -- layout/pages/home/main.lua
--- 主页布局（Drawer + Toolbar + 页面容器）
+-- 首页固定顶栏、内容容器和可滚动的侧栏
 
 import "androidx.drawerlayout.widget.DrawerLayout"
 import "androidx.appcompat.widget.LinearLayoutCompat"
@@ -20,11 +20,14 @@ return {
     layout_width = "fill",
     layout_height = "fill",
     orientation = "vertical",
+    backgroundColor = colors.surface,
     {
       MaterialToolbar,
       id = "toolbar",
       layout_width = "fill",
-      layout_height = "wrap",
+      layout_height = "64dp",
+      backgroundColor = colors.surface,
+      navigationContentDescription = "打开导航抽屉",
     },
     {
       FrameLayout,
@@ -32,14 +35,14 @@ return {
       layout_width = "fill",
       layout_height = 0,
       layout_weight = 1,
-      backgroundColor = colors.background,
-    }
+    },
   },
   {
     NavigationView,
     id = "nav_view",
-    layout_width = "280dp",
+    layout_width = math.min(dp2px(352), Helpers.UI.screenWidth() - dp2px(56)),
     layout_height = "fill",
-    layout_gravity = "start"
-  }
+    layout_gravity = "start",
+
+  },
 }

@@ -25,12 +25,17 @@ if activity then
     title = title or "提示"
     activity.runOnUiThread(function()
       if activity.isFinishing() or activity.isDestroyed() then return end
-      local dialog = MaterialAlertDialogBuilder(activity)
-      .setTitle(title)
-      .setMessage(tostring(msg))
-      .setPositiveButton("确定", nil)
-      .show()
-      dialog.window.findViewById(message_id).textIsSelectable = true
+        -- 启动早期 Helpers 尚未就绪，那时直接用 Builder 弹出
+        if Helpers and Helpers.MaterialDialog then
+          Helpers.MaterialDialog.show({ title = title, message = tostring(msg), selectableMessage = true })
+          return
+        end
+        local dialog = MaterialAlertDialogBuilder(activity)
+        .setTitle(title)
+        .setMessage(tostring(msg))
+        .setPositiveButton("确定", nil)
+        .show()
+        dialog.window.findViewById(message_id).textIsSelectable = true
     end)
   end
 

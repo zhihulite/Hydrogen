@@ -3,7 +3,7 @@
 
 local M = {}
 
-import "org.luajvm.android.widget.LuaCustRecyclerAdapter"
+import "io.github.zhihulite.hydrogen.lua.widget.LuaCustRecyclerAdapter"
 
 --- 创建适配器
 --- @param config.items table 数据列表

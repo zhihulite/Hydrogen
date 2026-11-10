@@ -3,6 +3,8 @@
 
 local M = {}
 
+local BitmapFactory = luajava.bindClass("android.graphics.BitmapFactory")
+
 local ROOT = _G.ROOT
 local STATIC_DIR = ROOT .. "/static/"
 
@@ -63,7 +65,7 @@ local function getBitmap(dir, name, useExts)
     path = getPath(dir, name)
   end
   if path then
-    cache[key] = loadbitmap(path) or false
+    cache[key] = BitmapFactory.decodeFile(path) or false
     return cache[key] or nil
   end
   print("静态资源不存在: " .. dir .. name)
@@ -88,10 +90,6 @@ local function getDrawableFromDir(dir, name, sizeDp, raw, useExts)
   local drawable = BitmapDrawable(activity.resources, scaledBitmap)
 
   drawable.setBounds(0, 0, sizePx, sizePx)
-  if not raw then
-    local colors = AppTheme.colors
-    drawable.tint = colors.primary
-  end
   return drawable
 end
 
@@ -112,17 +110,22 @@ function M.iconDrawable(name, sizeDp, raw)
   return getDrawableFromDir(M.ICON_DIR, name, sizeDp, raw)
 end
 
--- Material Icon
+-- Material Symbols：资源按官方图标名存放，调用方保留 twotone_ 前缀或裸名均可。
+local function normalizeIconName(name)
+  name = tostring(name):gsub("^twotone_", ""):gsub("_black_24$", "")
+  return name
+end
+
 function M.materialIconPath(name)
-  return getPath(M.ICON_DIR, name .. "_black_24")
+  return getPathWithExts(M.ICON_DIR, normalizeIconName(name), {".png"})
 end
 
 function M.materialIcon(name)
-  return getBitmap(M.ICON_DIR, name .. "_black_24")
+  return getBitmap(M.ICON_DIR, normalizeIconName(name), {".png"})
 end
 
 function M.materialDrawable(name, sizeDp, raw)
-  return getDrawableFromDir(M.ICON_DIR, name .. "_black_24", sizeDp, raw)
+  return getDrawableFromDir(M.ICON_DIR, normalizeIconName(name), sizeDp, raw, {".png"})
 end
 
 -- Zemoji

@@ -5,16 +5,20 @@ local M = {}
 
 import "androidx.appcompat.widget.LinearLayoutCompat"
 import "com.google.android.material.bottomsheet.BottomSheetDialog"
-import "com.google.android.material.button.MaterialButton"
-import "com.google.android.material.textview.MaterialTextView"
+import "com.google.android.material.appbar.MaterialToolbar"
+import "com.google.android.material.bottomsheet.BottomSheetBehavior"
 import "android.view.View"
 import "androidx.recyclerview.widget.RecyclerView"
-import "com.google.android.material.checkbox.MaterialCheckBox"
-import "com.google.android.material.divider.MaterialDivider"
+import "com.google.android.material.materialswitch.MaterialSwitch"
+import "androidx.appcompat.widget.AppCompatImageView"
+import "com.google.android.material.card.MaterialCardView"
+
+local L = Helpers.Layout
+local Scope = require("core.scope")
 
 local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
 local CollectionEditSheet = require("components.dialog.collection_edit_sheet")
-local SafeLinearLayoutManager = luajava.bindClass("com.hydrogen.SafeLinearLayoutManager")
+local SafeLinearLayoutManager = luajava.bindClass("io.github.zhihulite.hydrogen.SafeLinearLayoutManager")
 
 -- form 字符串体引擎不会自动补 content-type，需要显式带上；
 -- table.merge 返回新表，Headers.defaultHead 每次读取都是现构建的头表，不受影响
@@ -35,7 +39,7 @@ function M.show(opts)
   if opts.autoToggle then
     M:autoToggleDefault(opts)
    else
-    M:showSelectionSheet(opts)
+    return M:showSelectionSheet(opts)
   end
 end
 
@@ -123,119 +127,52 @@ function M:showSelectionSheet(opts)
 
   local colors = AppTheme.colors
 
+  self.scope = Scope()
   local layout = {
     LinearLayoutCompat,
     orientation = "vertical",
-    layout_width = "match_parent",
-    layout_height = "wrap_content",
+    layout_width = "fill",
+    layout_height = "fill",
     {
-      LinearLayoutCompat,
-      orientation = "vertical",
-      layout_width = "match_parent",
+      MaterialToolbar,
+      id = "toolbar",
+      layout_width = "fill",
+      layout_height = "64dp",
+    },
+    L.text(nil, AppTextStyle.headlineSmall, "选择收藏夹", {
+      layout_marginStart = AppSpacing.xl, typeface = AppTextStyle.titleMedium.font,
+    }),
+    L.text(nil, AppTextStyle.bodyMedium, "可以同时添加到多个收藏夹", {
+      layout_marginStart = AppSpacing.xl, layout_marginTop = AppSpacing.sm, layout_marginBottom = AppSpacing.lg,
+    }),
+    {
+      RecyclerView,
+      id = "recycler_view",
+      layout_width = "fill",
+      layout_height = 0,
+      layout_weight = 1,
+    },
+    L.text("loading_layout", AppTextStyle.bodyMedium, "加载中…", {
+      layout_width = "fill", minimumHeight = "48dp", gravity = "center", visibility = View.GONE,
+    }),
+    {
+      Helpers.MaterialWidgets.Button_Filled_Medium_Round,
+      id = "confirm_btn",
+      layout_width = "fill",
       layout_height = "wrap_content",
-      {
-        LinearLayoutCompat,
-        orientation = "horizontal",
-        layout_width = "match_parent",
-        layout_height = "56dp",
-        gravity = "center_vertical",
-        paddingLeft = "16dp",
-        paddingRight = "16dp",
-        {
-          MaterialTextView,
-          layout_width = 0,
-          layout_weight = 1,
-          text = "选择收藏夹",
-          textSize = AppTextStyle.titleSmall.size,
-          textColor = AppTextStyle.titleSmall.color,
-          typeface = AppTextStyle.titleSmall.font,
-        },
-        {
-          Helpers.MaterialWidgets.Button_Text,
-          id = "new_btn",
-          layout_width = "wrap_content",
-          layout_height = "wrap_content",
-          text = "新建收藏夹",
-          textColor = colors.primary,
-        },
-        {
-          Helpers.MaterialWidgets.Button_Text,
-          id = "close_btn",
-          layout_width = "wrap_content",
-          layout_height = "wrap_content",
-          text = "✕",
-          textSize = "20sp",
-          textColor = colors.onSurfaceVariant,
-          layout_marginLeft = "8dp",
-        }
-      },
-      {
-        MaterialDivider,
-        layout_width = "match_parent",
-        layout_height = "1dp",
-      },
-      {
-        LinearLayoutCompat,
-        orientation = "vertical",
-        layout_width = "match_parent",
-        layout_height = "wrap_content",
-        layout_weight = 1,
-        {
-          RecyclerView,
-          id = "recycler_view",
-          layout_width = "match_parent",
-          layout_height = "wrap_content",
-        },
-        {
-          LinearLayoutCompat,
-          id = "loading_layout",
-          orientation = "horizontal",
-          layout_width = "match_parent",
-          layout_height = "56dp",
-          gravity = "center",
-          visibility = View.GONE,
-          {
-            MaterialTextView,
-            text = " 加载中...",
-            textSize = AppTextStyle.bodySmall.size,
-            textColor = AppTextStyle.bodySmall.color,
-          }
-        },
-      },
-      {
-        MaterialDivider,
-        layout_width = "match_parent",
-        layout_height = "wrap_content",
-      },
-      {
-        LinearLayoutCompat,
-        orientation = "vertical",
-        layout_width = "match_parent",
-        layout_height = "wrap_content",
-        padding = "16dp",
-        {
-          MaterialButton,
-          id = "confirm_btn",
-          layout_width = "match_parent",
-          layout_height = "48dp",
-          text = "确认选择",
-          cornerRadius = "12dp",
-        }
-      }
-    }
+      minHeight = "56dp",
+      layout_margin = AppSpacing.xl,
+      text = "完成",
+    },
   }
 
   self.root = loadlayout(layout, self.views)
 
-  -- 关闭按钮
-  self.views.close_btn.onClick = function()
-    self.bottomSheet.dismiss()
-  end
-
-  -- 新建收藏夹按钮
-  self.views.new_btn.onClick = function()
-    CollectionEditSheet.show({
-      onSuccess = function(collectionId, name)
+  local function createCollection()
+    if self.isSaving or self.editor then return end
+    self.editor = CollectionEditSheet.show({
+      onDismiss = function() self.editor = nil end,
+      onSuccess = self.scope:runIfAlive(function(collectionId, name)
         table.insert(self.collections, 1, {
           id = collectionId,
           title = name,
@@ -244,12 +181,19 @@ function M:showSelectionSheet(opts)
           count = 0,
         })
         self.adapter.notifyItemInserted(0)
-      end,
-      onError = function(err)
-        tip(err or "创建失败")
-      end
+        self.views.recycler_view.scrollToPosition(0)
+        self.views.loading_layout.visibility = View.GONE
+      end),
     })
   end
+
+  Helpers.UI.setupToolbar(self.views.toolbar, {
+    title = "收藏",
+    navCallback = function() self.bottomSheet.dismiss() end,
+    menu = {
+      { id = "create", title = "新建收藏夹", asAction = "always", icon = Helpers.Static.materialDrawable("twotone_add", 24), click = createCollection },
+    },
+  })
 
   -- 确认按钮
   self.views.confirm_btn.onClick = function()
@@ -284,32 +228,19 @@ function M:showSelectionSheet(opts)
     end
     local putData = table.concat(params, "&")
 
-    NetWork.put(putUrl, putData, formPutHead(), function(code)
+    local onSaved = self.scope:runIfAlive(function(code)
       self.isSaving = false
       self.views.confirm_btn.enabled = true
-
       if code == 200 then
-        -- 计算操作后的收藏状态：是否至少还有一个收藏夹被选中
         local stillInAnyCollection = false
         for _, item in ipairs(self.collections) do
-          -- 注意：需要排除正在删除的项，使用操作后的最终状态
-          local isItemChecked = item.checked
-          -- 如果该项即将被移除，则最终状态为 false
-          for _, removeId in ipairs(toRemove) do
-            if item.id == removeId then
-              isItemChecked = false
-              break
-            end
-          end
-          if isItemChecked then
+          if item.checked then
             stillInAnyCollection = true
             break
           end
         end
-
         tip("操作成功")
         if self.opts.onSuccess then
-          -- 第三个参数：操作后是否还在任何收藏夹中
           self.opts.onSuccess(stillInAnyCollection, #toAdd, #toRemove)
         end
         self.bottomSheet.dismiss()
@@ -320,6 +251,7 @@ function M:showSelectionSheet(opts)
         end
       end
     end)
+    if NetWork.put(putUrl, putData, formPutHead(), onSaved) == false then onSaved(-1) end
   end
 
   -- 初始化 RecyclerView
@@ -330,65 +262,64 @@ function M:showSelectionSheet(opts)
   self.adapter = SimpleRecyclerAdapter.new({
     items = self.collections,
     onCreateView = function()
-      return SimpleRecyclerAdapter.inflate({
-        LinearLayoutCompat,
-        orientation = "horizontal",
-        layout_width = "match_parent",
-        layout_height = "wrap_content",
-        padding = "12dp",
-        gravity = "center_vertical",
-        onClick=function(itemView)
-          local position = self.views.recycler_view.getChildAdapterPosition(itemView)
-          if position ~= -1 then
-            local item = self.collections[position + 1]
-            if item then
-              item.checked = not item.checked
-            end
-            self.adapter.notifyItemChanged(position)
-          end
-        end,
+      return SimpleRecyclerAdapter.inflate(L.card({
+        horizontal = true,
+        radius = "16dp",
+        layout_marginTop = "3dp",
+        inner = {
+          layout_width = "fill", minimumHeight = "72dp", gravity = "center_vertical",
+          paddingTop = AppSpacing.md, paddingBottom = AppSpacing.md,
+        },
+      },
         {
-          MaterialCheckBox,
-          id = "checkbox",
-          layout_width = "wrap_content",
-          layout_height = "wrap_content",
-          layout_marginRight = "12dp",
-          focusable = false,
-          clickable = false,
+          MaterialCardView,
+          layout_width = "40dp",
+          layout_height = "40dp",
+          radius = "20dp",
+          cardElevation = 0,
+          strokeWidth = 0,
+          cardBackgroundColor = colors.primaryContainer,
+          {
+            AppCompatImageView,
+            layout_gravity = "center",
+            layout_width = "24dp",
+            layout_height = "24dp",
+            imageBitmap = Helpers.Static.materialIcon("outline_bookmark_border"),
+            colorFilter = colors.onPrimaryContainer,
+          },
         },
         {
           LinearLayoutCompat,
           orientation = "vertical",
           layout_width = 0,
           layout_weight = 1,
-          {
-            MaterialTextView,
-            id = "title",
-            textSize = AppTextStyle.bodyMedium.size,
-            textColor = AppTextStyle.bodyMedium.color,
-            typeface = AppTextStyle.bodyMedium.font,
-          },
-          {
-            MaterialTextView,
-            id = "count",
-            textSize = AppTextStyle.bodySmall.size,
-            textColor = AppTextStyle.bodySmall.color,
-            typeface = AppTextStyle.bodySmall.font,
-            visibility = View.GONE,
-          }
+          layout_marginStart = AppSpacing.lg,
+          layout_marginEnd = AppSpacing.md,
+          L.text("title", AppTextStyle.bodyLarge, nil, { maxLines = 2, ellipsize = "end" }),
+          L.text("count", AppTextStyle.bodyMedium),
+        },
+        {
+          MaterialSwitch,
+          id = "toggle",
+          layout_width = "wrap",
+          layout_height = "wrap",
         }
-      })
+      ))
     end,
-    onBind = function(views, item, position)
+    onBind = function(views, item)
       views.title.text = item.title or ""
-      views.checkbox.checked = item.checked or false
-      if item.count and item.count > 0 then
-        views.count.text = tostring(item.count) .. "个内容"
-        views.count.visibility = View.VISIBLE
-       else
-        views.count.visibility = View.GONE
+      views.count.text = tostring(item.count or 0) .. " 条内容"
+      views.toggle.contentDescription = item.title or "收藏夹"
+      views.toggle.checked = item.checked
+      views.toggle.onClick = function()
+        if self.isSaving then
+          views.toggle.checked = item.checked
+          return
+        end
+        item.checked = views.toggle.isChecked()
       end
-    end
+      views.card.onClick = function() views.toggle.performClick() end
+    end,
   })
   self.views.recycler_view.adapter = self.adapter
 
@@ -408,16 +339,24 @@ function M:showSelectionSheet(opts)
 
   local behavior = self.bottomSheet.behavior
   behavior.skipCollapsed = true
-  behavior.peekHeight = -1
+  behavior.state = BottomSheetBehavior.STATE_EXPANDED
+  self.bottomSheet.onDismiss = function()
+    self.scope:dispose()
+    if self.editor then self.editor.dismiss() end
+    self.views.recycler_view.clearOnScrollListeners()
+    self.views.recycler_view.setAdapter(nil)
+    self.editor, self.adapter, self.root, self.views, self.bottomSheet = nil, nil, nil, nil, nil
+  end
 
   self.bottomSheet.show()
 
   -- 加载数据
   self:loadMoreCollections()
+  return self.bottomSheet
 end
 
 function M:loadMoreCollections()
-  if self.isLoading then return end
+  if self.isLoading or not self.scope:isAlive() then return end
 
   local url = self.nextUrl
   if not url then
@@ -425,19 +364,23 @@ function M:loadMoreCollections()
   end
 
   self.isLoading = true
-  self.views.loading_layout.visibility = View.VISIBLE
+  local status = self.views.loading_layout
+  status.text = "加载中…"
+  status.visibility = View.VISIBLE
+  status.clickable = false
 
-  NetWork.get(url, Headers.defaultHead, function(code, content)
+  local onLoaded = self.scope:runIfAlive(function(code, content)
     self.isLoading = false
     self.views.loading_layout.visibility = View.GONE
 
-    if code ~= 200 then
+    local ok, data = pcall(json.decode, content)
+    if code ~= 200 or not ok or type(data) ~= "table" or type(data.data) ~= "table" then
+      status.text = "加载失败，点此重试"
+      status.visibility = View.VISIBLE
+      status.onClick = function() self:loadMoreCollections() end
       return
     end
-
-    local ok, data = pcall(json.decode, content)
-    if not ok or type(data) ~= "table" then return end
-    local items = data.data or {}
+    local items = data.data
 
     for _, item in ipairs(items) do
       table.insert(self.collections, {
@@ -450,6 +393,10 @@ function M:loadMoreCollections()
     end
 
     self.adapter.notifyDataSetChanged()
+    if #self.collections == 0 then
+      status.text = "暂无收藏夹，点击右上角新建"
+      status.visibility = View.VISIBLE
+    end
 
     -- 列表结束后 next 仍会返回地址，只在未结束且地址变化时留作下一页
     local nextPage = data.paging and not data.paging.is_end and data.paging.next
@@ -459,6 +406,7 @@ function M:loadMoreCollections()
       self.nextUrl = nil
     end
   end)
+  if NetWork.get(url, Headers.defaultHead, onLoaded) == false then onLoaded(-1) end
 end
 
 return M

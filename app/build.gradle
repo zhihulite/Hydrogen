@@ -2,41 +2,51 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+// 版本号在此手写，构建时不读取任何文件
+def appVersionCode = 1
+def appVersionName = "0.01"
+
 // 为所有 Java 编译任务启用废弃 API 检测，编译时会在控制台输出使用了废弃 API 的具体位置
 tasks.withType(JavaCompile).configureEach {
     options.compilerArgs << '-Xlint:deprecation'
 }
 
+def releaseStorePath = providers.environmentVariable('HYDROGEN_KEYSTORE_PATH').orNull
+def releaseStorePassword = providers.environmentVariable('HYDROGEN_STORE_PASSWORD').orNull
+def releaseKeyAlias = providers.environmentVariable('HYDROGEN_KEY_ALIAS').orNull
+def releaseKeyPassword = providers.environmentVariable('HYDROGEN_KEY_PASSWORD').orNull
+def signingValues = [releaseStorePath, releaseStorePassword, releaseKeyAlias, releaseKeyPassword]
+def hasReleaseSigning = signingValues.every { it }
+if (!hasReleaseSigning && signingValues.any { it }) {
+    throw new GradleException('Release 签名环境变量不完整，请检查 docs/release.md')
+}
+def releaseStore = hasReleaseSigning ? new File(releaseStorePath) : null
+if (hasReleaseSigning && (!releaseStore.isAbsolute() || !releaseStore.isFile() ||
+        releaseStore.canonicalFile.toPath().startsWith(rootDir.canonicalFile.toPath()))) {
+    throw new GradleException('HYDROGEN_KEYSTORE_PATH 必须是仓库外已有密钥库的绝对路径')
+}
+
 android {
-    namespace 'com.zhihu.hydrogen.x'
+    namespace = 'io.github.zhihulite.hydrogen'
     compileSdk 37
 
     defaultConfig {
-        applicationId "com.zhihu.hydrogen.x"
+        applicationId "io.github.zhihulite.hydrogen"
         minSdk 24
         targetSdk 37
-        versionCode 1
-        versionName "new"
+        versionCode appVersionCode
+        versionName appVersionName
         resourceConfigurations += ['zh']
     }
 
-    signingConfigs {
-        release {
-            storeFile file("${rootDir}/hydrogen.jks")
-            storePassword "zhihu"
-            keyAlias "hydrogen"
-            keyPassword "android"
-            enableV1Signing true
-            enableV2Signing true
-            enableV3Signing true
-            enableV4Signing true
-        }
-        debug {
-            storeFile file("${rootDir}/hydrogen.jks")
-            storePassword "zhihu"
-            keyAlias "hydrogen"
-            keyPassword "android"
-            enableV1Signing true
+    if (hasReleaseSigning) {
+        signingConfigs.create('release') {
+            storeFile = releaseStore
+            storePassword = releaseStorePassword
+            keyAlias = releaseKeyAlias
+            keyPassword = releaseKeyPassword
+            // minSdk 24 支持 v2，避免复现构建时重写含中文资源名的 ZIP 目录。
+            enableV1Signing false
             enableV2Signing true
             enableV3Signing true
             enableV4Signing true
@@ -45,15 +55,16 @@ android {
 
     buildTypes {
         release {
-            signingConfig signingConfigs.release
-            // 必须要禁用 R8
-            minifyEnabled false
+            if (hasReleaseSigning) {
+                signingConfig signingConfigs.release
+            }
+            // R8 只压缩/优化，不混淆；proguard-rules.pro keep 住全部 Lua 桥接类
+            minifyEnabled true
             //noinspection NotShrinkingResources
             shrinkResources false
             proguardFiles(getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro')
         }
         debug {
-            signingConfig signingConfigs.debug
             // 必须要禁用 R8
             minifyEnabled false
             //noinspection NotShrinkingResources
@@ -78,13 +89,25 @@ android {
 }
 
 dependencies {
-    // luajvm 引擎：AAR 已 api 依赖 luajvm-core 与全部 androidx 基础库
-    // （appcompat/core/fragment/transition/viewpager/viewpager2/recyclerview/
-    //  swiperefresh/splashscreen/activity/webkit/material），宿主侧不再重复声明，
-    // 版本统一由 luajvm 的 gradle/libs.versions.toml 管理
-    implementation libs.luajvm.android
+    // Lua 引擎核心（Android 兼容版）；Activity/布局/控件等 Android 宿主层在本仓库
+    // io.github.zhihulite.hydrogen.lua 包内，其用到的库在此直接声明
+    implementation libs.luajvm.core.android
+    implementation libs.dexmaker
+    implementation libs.androidx.activity
+    implementation libs.androidx.appcompat
+    implementation libs.androidx.core
+    implementation libs.androidx.core.splashscreen
+    implementation libs.androidx.fragment
+    implementation libs.androidx.recyclerview
+    implementation libs.androidx.swiperefreshlayout
+    implementation libs.androidx.transition
+    implementation libs.androidx.viewpager
+    implementation libs.androidx.viewpager2
+    implementation libs.androidx.webkit
+    implementation libs.material
     implementation libs.glide
     annotationProcessor libs.glide.compiler
+    implementation libs.photoview
     implementation libs.webviewup.core
     implementation libs.zxing.embedded
     implementation libs.zxing.core
@@ -94,56 +117,7 @@ dependencies {
     implementation fileTree("libs")
 }
 
-// 从 app 模块的 assets/core/app_info.lua 读取版本信息
-def getAppVersionInfo() {
-    def coreVersion = "unknown"
-    def coreVersionName = "unknown"
-    def appInfoFile = file("src/main/assets/core/app_info.lua")
-    if (appInfoFile.exists()) {
-        try {
-            def text = appInfoFile.getText('UTF-8')
-            // 匹配 M.version = 0.1
-            def versionMatcher = text =~ /M\.version\s*=\s*([\d.]+)/
-            if (versionMatcher.find()) {
-                coreVersion = versionMatcher.group(1)
-            }
-            // 匹配 M.versionName = "new"
-            def nameMatcher = text =~ /M\.versionName\s*=\s*"([^"]+)"/
-            if (nameMatcher.find()) {
-                coreVersionName = nameMatcher.group(1)
-            }
-        } catch (Exception e) {
-            println "WARNING: 无法读取 app_info.lua: ${e.message}"
-        }
-    }
-    return [version: coreVersion, versionName: coreVersionName]
-}
-
-// APK 命名：Hydrogen_<versionName>_<version>.apk（源自 assets/core/app_info.lua）
-androidComponents {
-    onVariants(selector().all()) { variant ->
-        variant.outputs.each { output ->
-            def info = getAppVersionInfo()
-            def newName = "Hydrogen_${info.versionName}_${info.version}.apk"
-            output.outputFileName.set(newName)
-        }
-    }
-}
-// ── Lua 打包模式：-PluaMode=lua | luac ───────────────────────────────────
-//   lua   ：只打 .lua 源码。debug 构建的默认。
-//   luac  ：先把 assets 下的 .lua 预编译成同名 .luac，再把 .lua 排除出包 —— 只打字节码。
-//           release 构建的默认（正式版用字节码：冷启动免编译，包体减半）。
-//           运行期 BaseLib.loadFile 优先读同名 .luac，`require` 走 package.path 的
-//           ?.luac 模板；字节码里带原始 source 名，故 traceback 与走源码一致。
-//           显式 -PluaMode=... 可对任一构建类型覆盖默认。
-//
-// 【不要加 --strip】实测会让运行期错误从 `foo.lua:8: ... (local 't')` 退化成
-//   `foo.lua:0: ...`（行号与变量名双失）。
-//
-// 【切回 lua 模式前先 cleanLuaAssets】.luac 是构建产物却就地生成在 src/main/assets
-//   下（运行期靠"同名兄弟文件"定位），残留会被下一次构建打进包里。
-// luac 编译器随 luajvm-core 制品分发；单独取一份 configuration 是因为它只在
-// 构建期跑，不该进 APK 的任何 classpath。
+// JVM 预编译器仅用于构建，设备运行时通过 luajvm-core-android 引入 Android 兼容核心。
 configurations {
     luacTool
 }
@@ -152,38 +126,85 @@ dependencies {
     luacTool libs.luajvm.core
 }
 
-tasks.register('precompileLuaAssets', JavaExec) {
+def compiledLua = fileTree('src/main/assets') { include '**/*.luac' }
+def cleanLuaAssets = tasks.register('cleanLuaAssets', Delete) {
     group = 'build'
-    description = '把 app/src/main/assets 下的 .lua 预编译为同名 .luac（加速冷启动）。'
+    description = '清理就地生成的 Lua 字节码。'
+    delete compiledLua
+}
+
+def precompileLuaAssets = tasks.register('precompileLuaAssets', JavaExec) {
+    group = 'build'
+    description = '预编译 assets 下全部 Lua，保留行号和局部变量名。'
     classpath = configurations.luacTool
     mainClass.set('org.luajvm.tools.LuacCompiler')
-    // --keep-going：个别文件可能依赖特殊环境而编译失败，不应阻断整个构建
-    args file('src/main/assets').absolutePath, '--keep-going'
+    args file('src/main/assets').absolutePath
+    // 重试时清除已删除模块留下的字节码。
+    doFirst { compiledLua.files.each { file -> java.nio.file.Files.deleteIfExists(file.toPath()) } }
 }
 
-tasks.register('cleanLuaAssets', Delete) {
-    group = 'build'
-    description = '删除 assets 下所有 .luac（回到纯源码状态）。'
-    delete fileTree('src/main/assets') { include '**/*.luac' }
+// 编译失败时合并资源任务会跳过，单独清理已写出的模块。
+def cleanFailedLuaAssets = tasks.register('cleanFailedLuaAssets', Delete) {
+    onlyIf { precompileLuaAssets.get().state.failure != null }
+    delete compiledLua
+}
+precompileLuaAssets.configure {
+    finalizedBy cleanFailedLuaAssets
 }
 
-// 默认按构建类型分流：debug 源码（可调试、可热改），release 字节码；
-// -PluaMode=lua|luac 显式指定时对两者统一覆盖。
-def explicitMode = project.findProperty('luaMode')?.toString()
-def luaMode = explicitMode ?: (gradle.startParameter.taskNames.any {
-    it.toLowerCase().contains('release')
-} ? 'luac' : 'lua')
-if (!(luaMode in ['lua', 'luac'])) {
-    throw new GradleException("-PluaMode 只接受 lua 或 luac，收到：'${luaMode}'")
+// 语法检查：预编译全部 Lua 并自动清理就地生成的字节码，成功失败都清理。
+// 用法：./gradlew :app:checkLua
+tasks.register('checkLua') {
+    group = 'verification'
+    description = '预编译全部 Lua 做语法检查，并自动清理生成的字节码。'
+    dependsOn precompileLuaAssets
+    finalizedBy cleanLuaAssets
 }
 
-if (luaMode == 'luac') {
-    tasks.matching { it.name.startsWith('merge') && it.name.endsWith('Assets') }.configureEach {
-        dependsOn 'precompileLuaAssets'
-        // 打包任务一结束就清掉就地生成的 .luac：它们已进 APK，留在 assets 里只会
-        //   被下一次构建误打包（ignoreAssetsPatterns 只排除 .lua，不排 .luac）
-        finalizedBy 'cleanLuaAssets'
+def explicitMode = providers.gradleProperty('luaMode').orNull
+if (explicitMode != null && !(explicitMode in ['lua', 'luac'])) {
+    throw new GradleException("-PluaMode 只接受 lua 或 luac，收到：'${explicitMode}'")
+}
+
+androidComponents {
+    onVariants(selector().all()) { variant ->
+        variant.outputs.each { output ->
+            output.outputFileName.set("Hydrogen_v${appVersionName}.apk")
+        }
+        def mode = explicitMode ?: (variant.buildType == 'release' ? 'luac' : 'lua')
+        variant.androidResources.ignoreAssetsPatterns.add(mode == 'luac' ? '*.lua' : '*.luac')
+        if (mode == 'luac') {
+            def mergeTask = "merge${variant.name.capitalize()}Assets"
+            tasks.matching { it.name == mergeTask }.configureEach {
+                dependsOn precompileLuaAssets
+                finalizedBy cleanLuaAssets
+            }
+        }
     }
-    // .luac 就位后 .lua 在包里纯属重复，排除以减半 assets 体积与首装解包字节数
-    android.androidResources.ignoreAssetsPatterns.add('*.lua')
+}
+
+// 纯逻辑测试：用 luajvm（Lua 5.5.1）执行断言脚本，语义与运行时一致。
+def testRunnerClasses = layout.buildDirectory.dir('test-runner-classes')
+def compileTestRunner = tasks.register('compileTestRunner', JavaCompile) {
+    group = 'verification'
+    description = '编译 luajvm 测试执行器。'
+    source = fileTree('../tools/test-runner') { include '**/*.java' }
+    classpath = configurations.luacTool
+    destinationDirectory.set(testRunnerClasses)
+    options.encoding = 'UTF-8'
+}
+
+tasks.register('runLuaTests', JavaExec) {
+    group = 'verification'
+    description = '用 luajvm 运行纯逻辑断言脚本。'
+    dependsOn compileTestRunner
+    classpath = configurations.luacTool + files(testRunnerClasses.get())
+    mainClass.set('LuajvmTestRunner')
+    systemProperty 'hydrogen.assets', file('src/main/assets').absolutePath
+    systemProperty 'hydrogen.root', rootProject.projectDir.absolutePath
+    def testDir = file('../tests/lua')
+    args = testDir.exists()
+        ? testDir.listFiles({ f -> f.name.endsWith('.lua') } as FileFilter).collect { it.absolutePath }
+        : []
+    onlyIf { !args.isEmpty() }
 }

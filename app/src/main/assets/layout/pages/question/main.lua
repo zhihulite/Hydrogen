@@ -2,7 +2,7 @@
 -- 问题详情页布局（使用 RecyclerView + Header 方式）
 
 import "androidx.appcompat.widget.LinearLayoutCompat"
-import "com.hydrogen.view.CustomSwipeRefresh"
+import "io.github.zhihulite.hydrogen.view.CustomSwipeRefresh"
 import "androidx.recyclerview.widget.RecyclerView"
 import "com.google.android.material.appbar.MaterialToolbar"
 
@@ -14,12 +14,13 @@ return {
   layout_height = "fill",
   orientation = "vertical",
   id = "main_container",
-  backgroundColor = colors.background,
+  backgroundColor = colors.surface,
   {
     MaterialToolbar,
     id = "toolbar",
     layout_width = "fill",
-    layout_height = "wrap"
+    layout_height = "64dp",
+    navigationContentDescription = "返回",
   },
   {
     CustomSwipeRefresh,

@@ -4,6 +4,8 @@
 import "androidx.activity.OnBackPressedCallback"
 import "android.view.View"
 
+local Scope = require("core.scope")
+
 local BasePage = Extensions.Class()
 -- 标记链式方法（标记会被子类自动继承，子类无需重复调用）
 BasePage:chainUp("onDestroy")
@@ -14,6 +16,7 @@ function BasePage:ctor(name)
   self.root_view = nil
   self.isDestroyed = false
   self.edgeToEdgeViews = {} -- 保存 EdgeToEdge 添加的视图，用于销毁时移除
+  self.scope = Scope()
 end
 
 function BasePage:initLayout() end
@@ -26,14 +29,21 @@ end
 
 -- 安全执行回调
 function BasePage:runIfAlive(callback)
-  if type(callback) ~= "function" then
-    error("BasePage:runIfAlive 必须为 function 类型")
-  end
-  return function(...)
-    if self:isAlive() then
-      return callback(...)
-    end
-  end
+  return self.scope:runIfAlive(callback)
+end
+
+--- 主线程执行，页面销毁后不执行
+--- @param callback function 业务回调
+function BasePage:ui(callback)
+  activity.runOnUiThread(self:runIfAlive(callback))
+end
+
+--- 延迟执行，登记到 Scope，销毁时取消
+--- @param delay number 毫秒
+--- @param callback function 业务回调
+function BasePage:later(delay, callback)
+  local wrapped = self.scope:runIfAlive(callback)
+  Helpers.UI.runDelayed(delay, wrapped)
 end
 
 -- 返回键回调挂载的 LifecycleOwner，子类可覆盖
@@ -133,6 +143,7 @@ function BasePage:onDestroy()
   -- 先置位再清理：EdgeToEdgeUtils.remove 里的 luajava.clear 会掏空视图的 Java 载荷，
   -- 置位早于 clear 才能保证存活守卫在清理中途抛错时也拦住后续回调
   self.isDestroyed = true
+  self.scope:dispose()
 
   -- 销毁时移除所有 EdgeToEdge 添加的视图
   if self.edgeToEdgeViews and #self.edgeToEdgeViews > 0 then
@@ -164,7 +175,7 @@ function BasePage:build()
   return self.root_view
 end
 
-BasePage:final("build", "isAlive", "runIfAlive", "setupEdgeToEdge", "addEdgeToEdgeView")
+BasePage:final("build", "isAlive", "runIfAlive", "ui", "later", "setupEdgeToEdge", "addEdgeToEdgeView")
 BasePage:abstract("initLayout")
 
 return BasePage

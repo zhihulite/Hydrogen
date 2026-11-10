@@ -21,8 +21,8 @@ import "com.google.android.material.appbar.MaterialToolbar"
 import "com.google.android.material.tabs.TabLayout"
 import "com.google.android.material.shape.ShapeAppearanceModel"
 import "com.google.android.material.shape.RelativeCornerSize"
-import "com.hydrogen.view.CustomSwipeRefresh"
-import "com.hydrogen.view.CustomViewPager"
+import "io.github.zhihulite.hydrogen.view.CustomSwipeRefresh"
+import "io.github.zhihulite.hydrogen.view.CustomViewPager"
 
 local M = {}
 
@@ -110,7 +110,7 @@ function M.iconTextRow(icon, text, iconTint)
       imageBitmap = icon,
       colorFilter = iconTint,
     },
-    M.text(nil, AppTextStyle.bodyMedium, text, { layout_marginLeft = "8dp" }),
+    M.text(nil, AppTextStyle.bodyMedium, text, { layout_marginStart = "8dp" }),
   }
 end
 
@@ -129,16 +129,75 @@ function M.emptyState(opts)
     visibility = View.GONE,
     {
       AppCompatImageView,
-      layout_width = "80dp",
-      layout_height = "80dp",
-      layout_marginBottom = "16dp",
+      layout_width = "56dp",
+      layout_height = "56dp",
+      padding = "12dp",
+      scaleType = "centerInside",
+      layout_marginBottom = AppSpacing.xl,
       imageBitmap = opts.icon,
       colorFilter = opts.iconTint,
     },
-    M.text("empty_title", AppTextStyle.titleSmall, opts.title),
-    M.text("empty_subtitle", AppTextStyle.bodySmall, opts.subtitle,
-    { layout_marginTop = "8dp" }),
+    M.text("empty_title", AppTextStyle.titleMedium, opts.title, { gravity = "center" }),
+    M.text("empty_subtitle", AppTextStyle.bodyMedium, opts.subtitle,
+      { layout_marginTop = AppSpacing.sm, gravity = "center" }),
   }
+end
+
+--- 骨架条的数值宽度表示父容器内的百分比。
+--- @param width string|number
+--- @param height string
+--- @param extra table|nil
+--- @return table
+function M.skeletonBar(width, height, extra)
+  local fraction = type(width) == "number"
+  local bar = {
+    MaterialCardView,
+    layout_width = fraction and 0 or width,
+    layout_height = height,
+    radius = "10dp",
+    cardElevation = 0,
+    strokeWidth = 0,
+    cardBackgroundColor = AppTheme.colors.surfaceContainerHighest,
+    clickable = false,
+  }
+  local row = bar
+  if fraction then
+    bar.layout_weight = width
+    row = {
+      LinearLayoutCompat,
+      layout_width = "fill",
+      layout_height = "wrap",
+      orientation = "horizontal",
+      weightSum = 100,
+      bar,
+    }
+  end
+  for k, v in pairs(extra or {}) do row[k] = v end
+  return row
+end
+
+--- 信息流首屏占位，宽度跟随列表列宽。
+--- @return table
+function M.skeletonCard()
+  return M.card({
+    clickable = false,
+    inner = { layout_width = "fill" },
+  },
+    M.skeletonBar(84, "20dp"),
+    M.skeletonBar("fill", "12dp", { layout_marginTop = AppSpacing.xl }),
+    M.skeletonBar(72, "12dp", { layout_marginTop = AppSpacing.md }),
+    {
+      LinearLayoutCompat,
+      layout_width = "fill",
+      layout_height = "wrap",
+      orientation = "horizontal",
+      layout_marginTop = AppSpacing.xl,
+      M.skeletonBar("48dp", "14dp"),
+      { View, layout_width = 0, layout_height = 0, layout_weight = 1 },
+      M.skeletonBar("40dp", "14dp"),
+      M.skeletonBar("32dp", "14dp", { layout_marginStart = AppSpacing.md }),
+    }
+  )
 end
 
 -- ============================================
@@ -166,8 +225,8 @@ function M.card(opts, ...)
   local inner = {
     LinearLayoutCompat,
     orientation = opts.horizontal and "horizontal" or "vertical",
-    paddingLeft = padStyle.innerPaddingLeft,
-    paddingRight = padStyle.innerPaddingRight,
+    paddingStart = padStyle.innerPaddingLeft,
+    paddingEnd = padStyle.innerPaddingRight,
     paddingTop = padStyle.innerPaddingTop,
     paddingBottom = padStyle.innerPaddingBottom,
   }
@@ -183,11 +242,14 @@ function M.card(opts, ...)
     id = opts.id or "card",
     layout_width = "fill",
     layout_height = "wrap",
-    layout_marginLeft = opts.noMargin and 0 or style.marginLeft,
-    layout_marginRight = opts.noMargin and 0 or style.marginRight,
+    layout_marginStart = opts.noMargin and 0 or style.marginLeft,
+    layout_marginEnd = opts.noMargin and 0 or style.marginRight,
     layout_marginTop = opts.noMargin and 0 or style.marginTop,
     layout_marginBottom = opts.noMargin and 0 or style.marginBottom,
-    cardBackgroundColor = opts.cardBackgroundColor or AppTheme.colors.surface,
+    cardBackgroundColor = style.background,
+    radius = style.radius,
+    strokeWidth = 0,
+    cardElevation = 0,
     clickable = opts.clickable ~= false,
     inner,
   }
@@ -229,35 +291,43 @@ function M.metric(idPrefix, iconName, opts)
       imageBitmap = Helpers.Static.materialIcon(iconName),
       colorFilter = AppTheme.colors.onSurfaceVariant,
     },
-    {
-      MaterialTextView,
-      id = idPrefix .. "_count",
-      text = "0",
-      textSize = AppTextStyle.bodySmall.size,
-      textColor = AppTextStyle.bodySmall.color,
-      typeface = AppTextStyle.bodySmall.font,
-      layout_marginLeft = opts.gap or "4dp",
-    },
+    M.text(idPrefix .. "_count", AppTextStyle.labelMedium, "0", {
+      layout_marginStart = opts.gap or AppSpacing.sm,
+    }),
   }
-  if opts.marginLeft then t.layout_marginLeft = opts.marginLeft end
+  if opts.marginLeft then t.layout_marginStart = opts.marginLeft end
   return t
 end
 
 --- 横向计量行：包一层水平 LinearLayout，常用于卡片底部（点赞/评论/收藏）
 --- @param metrics table M.metric 的返回值列表
---- @param opts table|nil { marginTop }
+--- @param opts table|nil { marginTop, id, gravity }
 --- @return table
 function M.metricRow(metrics, opts)
   opts = opts or {}
   local t = {
     LinearLayoutCompat,
     orientation = "horizontal",
-    layout_marginTop = opts.marginTop or "8dp",
+    id = opts.id,
+    layout_width = "fill",
+    gravity = opts.gravity or "center_vertical",
+    layout_marginTop = opts.marginTop or AppSpacing.lg,
   }
   for _, m in ipairs(metrics) do
     t[#t + 1] = m
   end
   return t
+end
+
+--- 信息流卡片的赞同和评论计数
+--- @param opts table|nil 计量行属性
+--- @param voteId string|nil 赞同计数的 id 前缀
+--- @return table
+function M.feedStats(opts, voteId)
+  return M.metricRow({
+    M.metric(voteId or "like", "outline_thumb_up"),
+    M.metric("comment", "twotone_message", { marginLeft = AppSpacing.xl }),
+  }, opts)
 end
 
 -- ============================================
@@ -323,6 +393,25 @@ function M.listPage(opts)
 
   if opts.empty then table.insert(page, opts.empty) end
   return page
+end
+
+--- 设置空状态视图的文案与显隐（统一 empty/搜索无结果/错误三种状态）
+--- @param views table 含 empty_view/empty_title/empty_subtitle 的 views 表
+--- @param opts table|nil { title, subtitle, visible, listId }
+function M.setEmptyState(views, opts)
+  opts = opts or {}
+  if not views.empty_view then return end
+  local visible = opts.visible
+  if visible == nil then visible = true end
+  views.empty_view.visibility = visible and View.VISIBLE or View.GONE
+  if visible then
+    if opts.title then views.empty_title.text = opts.title end
+    if opts.subtitle then views.empty_subtitle.text = opts.subtitle end
+  end
+  local listId = opts.listId or "swipe_refresh"
+  if views[listId] then
+    views[listId].visibility = visible and View.GONE or View.VISIBLE
+  end
 end
 
 --- 下拉刷新列表骨架：LinearLayoutCompat + CustomSwipeRefresh + RecyclerView

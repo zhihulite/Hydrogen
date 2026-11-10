@@ -17,7 +17,6 @@ import "androidx.core.content.ContextCompat"
 import "android.content.Context"
 import "android.content.Intent"
 import "android.net.Uri"
-import "com.google.android.material.dialog.MaterialAlertDialogBuilder"
 import "java.io.File"
 import "java.io.FileOutputStream"
 import "java.lang.Runnable"
@@ -91,8 +90,8 @@ function M.tip(msg, long)
         layout_height = "wrap",
         orientation = "horizontal",
         gravity = "center",
-        paddingLeft = "20dp",
-        paddingRight = "20dp",
+        paddingStart = "20dp",
+        paddingEnd = "20dp",
         paddingTop = "12dp",
         paddingBottom = "12dp",
         {
@@ -272,7 +271,6 @@ function M.setupToolbar(toolbar, options)
   options = options or {}
 
   local colors = AppTheme.colors
-  toolbar.titleTextColor = colors.primary
 
   if options.title then
     toolbar.title = options.title
@@ -280,13 +278,9 @@ function M.setupToolbar(toolbar, options)
 
   local navIcon = options.navIcon or Helpers.Static.materialDrawable("twotone_arrow_back", 24)
   toolbar.navigationIcon = navIcon
-  if navIcon then navIcon.tint = colors.primary end
 
   local navCallback = options.navCallback or function() Router.back() end
   toolbar.navigationOnClickListener = luajava.createProxy(View.OnClickListener, { onClick = navCallback })
-
-  local overflowIcon = toolbar.overflowIcon
-  if overflowIcon then overflowIcon.tint = colors.primary end
 
   -- 浅拷贝菜单表：追加调试项时不能污染调用方传入的表
   local menuItems = {}
@@ -302,36 +296,37 @@ function M.setupToolbar(toolbar, options)
       asAction = "never",
       click = function()
         local views = {}
-        local dialog = MaterialAlertDialogBuilder(activity)
-        .setTitle("执行代码")
-        .setView(loadlayout({
-          LinearLayoutCompat, orientation = "vertical", padding = "16dp",
-          { AppCompatEditText, id = "edit", layout_width = "match_parent", gravity = "top", typeface = Typeface.MONOSPACE }
-        }, views))
-        .setPositiveButton("确定", nil)
-        .setNegativeButton("取消", nil)
-        .show()
-        local edit = views.edit
-        dialog.getButton(dialog.BUTTON_POSITIVE).onClick = function()
-          if not edit then return end
-          local code = edit.text
-          if code == "" then tip("请输入代码") return end
-          local fn, syntaxErr = load(code)
-          if not fn then
-            tip("语法错误: " .. tostring(syntaxErr))
-            return
-          end
-          local ok, err = pcall(fn)
-          if not ok then
-            tip("运行错误: " .. tostring(err))
-          end
-        end
+        Helpers.MaterialDialog.show({
+          title = "执行代码",
+          view = loadlayout({
+            LinearLayoutCompat, orientation = "vertical", padding = "16dp",
+            { AppCompatEditText, id = "edit", layout_width = "match_parent", gravity = "top", typeface = Typeface.MONOSPACE }
+          }, views),
+          -- 执行代码后对话框保持打开
+          onPositive = function()
+            local edit = views.edit
+            if not edit then return false end
+            local code = edit.text
+            if code == "" then tip("请输入代码") return false end
+            local fn, syntaxErr = load(code)
+            if not fn then
+              tip("语法错误: " .. tostring(syntaxErr))
+              return false
+            end
+            local ok, err = pcall(fn)
+            if not ok then
+              tip("运行错误: " .. tostring(err))
+            end
+            return false
+          end,
+          negativeText = "取消",
+        })
       end
     })
   end
 
+  toolbar.menu.clear()
   if #menuItems > 0 then
-    toolbar.menu.clear()
     menuIdMap = loadmenu(toolbar.menu, menuItems)
   end
 

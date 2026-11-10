@@ -94,9 +94,20 @@ function LocalContentFragment:initViews()
   local views = self.views
   self:setupEdgeToEdge({
     top = { views.main_container },
-    bottom = { views.webview },
+    bottom = { views.main_container },
   })
 
+  views.reading_title.text = self.title
+  views.reading_meta.text = self.author .. (self.mode == "save" and "  ·  保存预览" or "  ·  已保存到本地")
+  if self.mode == "save" then
+    views.open_btn.text = "保存到本地"
+    views.open_btn.icon = Helpers.Static.materialDrawable("twotone_download", 20, true)
+    views.open_btn.enabled = false
+    views.open_btn.onClick = function() self:savePage() end
+   else
+    views.open_btn.visibility = self.contentId and View.VISIBLE or View.GONE
+    views.open_btn.onClick = function() self:jumpToOriginal() end
+  end
   self:setupToolbar()
   self:initWebView()
 
@@ -118,7 +129,11 @@ function LocalContentFragment:setupToolbar()
   if self.mode == "save" then
     table.insert(menuItems, { id = "save", title = "保存", click = function() self:savePage() end })
    else
-    table.insert(menuItems, { id = "jump", title = "原内容", click = function() self:jumpToOriginal() end })
+    table.insert(menuItems, {
+      id = "jump", title = "原内容", asAction = "always",
+      icon = Helpers.Static.materialDrawable("twotone_open_in_new", 24),
+      click = function() self:jumpToOriginal() end,
+    })
   end
 
   table.insert(menuItems, { id = "pdf", title = "另存为PDF", click = function() self:saveAsPdf() end })
@@ -126,7 +141,7 @@ function LocalContentFragment:setupToolbar()
   table.insert(menuItems, { id = "refresh", title = "刷新", click = function() if self:getHelper() then self:getHelper():reload() end end })
 
   Helpers.UI.setupToolbar(toolbar, {
-    title = self.title or "本地内容",
+    title = self.mode == "save" and "保存到本地" or "本地内容",
     menu = menuItems
   })
 end
@@ -144,9 +159,9 @@ function LocalContentFragment:initWebView()
   :initNoImageMode()
   :initDownloadListener()
   :setZhiHuUA()
-  :setMessageListener(function(action, data)
+  :setMessageListener(self:runIfAlive(function(action, data)
     return self:onBridgeMessage(action, data)
-  end)
+  end))
 
   if self.mode == "save" then
     self.webViewHelper:setSettings({
@@ -163,32 +178,42 @@ function LocalContentFragment:initWebView()
     })
   end
 
-  Helpers.UI.setupSwipeRefresh(views.swipe_refresh, function()
+  Helpers.UI.setupSwipeRefresh(views.swipe_refresh, self:runIfAlive(function()
     if self:getHelper() then self:getHelper():reload() end
-  end)
+  end))
 
   self.webViewHelper:setWebViewClient({
-    shouldOverrideUrlLoading = function(view, url)
+    shouldOverrideUrlLoading = self:runIfAlive(function(view, url)
       view.loadUrl(url)
       return true
-    end,
-    onPageStarted = function(view, url)
+    end),
+    onPageStarted = self:runIfAlive(function(view, url)
+      self.loadFailed = false
+      if self.mode == "save" then views.open_btn.enabled = false end
       views.swipe_refresh.refreshing = true
       views.webview.visibility = View.GONE
-    end,
-    onPageFinished = function(view, url)
+    end),
+    onReceivedError = self:runIfAlive(function(view, code, message, failingUrl)
+      if failingUrl and failingUrl ~= view.url and failingUrl ~= self.url then return end
+      self.loadFailed = true
       views.swipe_refresh.refreshing = false
       views.webview.visibility = View.VISIBLE
-    end
+      if self.mode == "save" then views.open_btn.enabled = false end
+    end),
+    onPageFinished = self:runIfAlive(function(view, url)
+      if self.mode == "save" then views.open_btn.enabled = not self.loadFailed end
+      views.swipe_refresh.refreshing = false
+      views.webview.visibility = View.VISIBLE
+    end)
   })
 
   self.webViewHelper:setWebChromeClient({
-    onReceivedTitle = function(view, title)
+    onReceivedTitle = self:runIfAlive(function(view, title)
       if not self.pageTitle and views.toolbar then
-        views.toolbar.title = title
+        views.reading_title.text = title
       end
-    end,
-    onProgressChanged = function(view, progress)
+    end),
+    onProgressChanged = self:runIfAlive(function(view, progress)
       local bar = views.progress_bar
       if progress == 100 then
         bar.visibility = View.GONE
@@ -197,11 +222,12 @@ function LocalContentFragment:initWebView()
         if bar.visibility ~= View.VISIBLE then bar.visibility = View.VISIBLE end
         bar.progress = progress
       end
-    end
+    end)
   })
 end
 
 function LocalContentFragment:onBridgeMessage(action, data)
+  if self.mode ~= "save" or not self.isSaving then return end
   if action == "saveHTML" then
     self:doSaveHtml(data)
    elseif action == "fetchMHTML" then
@@ -226,21 +252,25 @@ function LocalContentFragment:loadLocalFile()
     self.webView.loadUrl(Uri.fromFile(File(self.htmlPath)).toString())
    else
     tip("文件不存在")
-    Router.back()
+    self:back()
   end
 end
 
-local LuaWebViewBridge = require("helpers.luawebview_bridge")
-
 function LocalContentFragment:savePage()
   if self.isSaving then return end
-  self.isSaving = true
+  if not self.views.open_btn.enabled then
+    tip("请等待正文加载完成")
+    return
+  end
+  local request = {}
+  self.isSaving = request
   tip("正在保存...")
   Extensions.File.mkdir(self.saveDir)
 
   local mhtmlPath = self.mhtmlPath
-  self.webView.saveWebArchive(mhtmlPath, false, function(success, path)
-    if not success then
+  self.webView.saveWebArchive(mhtmlPath, false, self:runIfAlive(function(path)
+    if self.isSaving ~= request then return end
+    if not path then
       tip("保存 MHTML 失败")
       self.isSaving = false
       return
@@ -249,28 +279,26 @@ function LocalContentFragment:savePage()
     if self:getHelper() then
       self:getHelper():evaluateJavascript("MhtmlConvert.convert();", nil)
     end
-  end)
+  end))
 
   -- JS 侧转换失败时不回 saveHTML 消息，超时复位保存闩，「保存」菜单仍可再次触发
-  Helpers.UI.runDelayed(15000, self:runIfAlive(function()
-    if self.isSaving then
+  self:later(15000, function()
+    if self.isSaving == request then
       self.isSaving = false
       tip("保存超时")
     end
-  end))
+  end)
 end
 
 function LocalContentFragment:doSaveHtml(html)
   -- JS 桥回调运行在 WebView 的桥线程，Toast 与 FragmentManager 操作必须搬到主线程
   if not html or html == "" then
-    activity.runOnUiThread(self:runIfAlive(function()
+    self:ui(function()
       tip("保存失败：无法获取页面内容")
       self.isSaving = false
-    end))
+    end)
     return
   end
-
-  Extensions.File.write(self.htmlPath, html)
 
   local detailContent = ""
   if self.contentId then
@@ -279,18 +307,24 @@ function LocalContentFragment:doSaveHtml(html)
       detailContent = detailContent .. "\nquestion_id=" .. tostring(self.questionId)
     end
   end
-  Extensions.File.write(self.detailPath, detailContent)
+  if not Extensions.File.write(self.htmlPath, html) or not Extensions.File.write(self.detailPath, detailContent) then
+    self:ui(function()
+      self.isSaving = false
+      tip("保存失败，请检查存储空间后重试")
+    end)
+    return
+  end
 
   local mhtmlPath = self.mhtmlPath
   if Extensions.File.exists(mhtmlPath) then
     Extensions.File.delete(mhtmlPath)
   end
 
-  activity.runOnUiThread(self:runIfAlive(function()
+  self:ui(function()
     tip("保存成功")
-    Router.back()
+    self:back()
     self.isSaving = false
-  end))
+  end)
 end
 
 function LocalContentFragment:jumpToOriginal()

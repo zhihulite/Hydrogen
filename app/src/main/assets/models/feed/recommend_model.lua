@@ -4,7 +4,11 @@
 local PageToolModel = require("models.base.page_tool_model")
 local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
 local Storage = require("services.cache.storage")
+local Pipeline = require("core.pipeline")
 
+local DEFAULT_URL = "https://api.zhihu.com/topstory/recommend"
+
+import "android.view.View"
 import "androidx.appcompat.widget.PopupMenu"
 import "androidx.recyclerview.widget.GridLayoutManager"
 import "com.google.android.material.tabs.TabLayout"
@@ -16,139 +20,58 @@ function RecommendModel:ctor()
   self.needLogin = false
   self.pageSize = 10
   self.currentSectionUrl = self:getDefaultUrl()
-  self.sectionUrls = {}
   self.cacheLoaded = false
   self.cache = {}
+  self.cacheSet = {}
   self.cacheDirty = false
   self.cacheFlushScheduled = false
 end
 
 function RecommendModel:getDefaultUrl()
-  return "https://api.zhihu.com/topstory/recommend"
-end
-
-function RecommendModel:setSectionUrl(url)
-  self.currentSectionUrl = url
-  self:refresh()
+  return DEFAULT_URL
 end
 
 function RecommendModel:getInitialUrl()
-  return self.currentSectionUrl
+  return self.currentSectionUrl or DEFAULT_URL
 end
 
--- 网格每列的目标宽度(dp)，列数 = 容器宽度 / 目标宽度，下限 1 列
 local ITEM_WIDTH_DP = 300
 
 local function computeSpanCount(width)
-  -- RecyclerView 尚未测量时用屏幕宽度做初始值，首次布局后由监听器按实际宽度修正
-  if width <= 0 then
-    width = activity.resources.displayMetrics.widthPixels
-  end
+  if width <= 0 then width = activity.resources.displayMetrics.widthPixels end
   return math.max(math.floor(px2dp(width) / ITEM_WIDTH_DP), 1)
 end
 
---- 初始化单页模式：推荐流用网格布局，每次初始化新建 LayoutManager
---- @param recyclerView RecyclerView
---- @param swipeRefresh SwipeRefreshLayout|nil
---- @return PageTool
 function RecommendModel:setupSingle(recyclerView, swipeRefresh)
   local layoutManager = GridLayoutManager(activity, computeSpanCount(recyclerView.width))
   recyclerView.layoutManager = layoutManager
-  -- 旋转与分屏不重建 Activity，容器宽度变化时按新宽度重算列数。
-  -- setSpanCount 只改字段并清 span 索引缓存，不安排新的布局；此处又正处在布局回调里，
-  -- 同步 requestLayout 会被忽略，故 post 到下一帧再请求，让新列数当场生效
   recyclerView.addOnLayoutChangeListener(luajava.createProxy(View.OnLayoutChangeListener, {
-    onLayoutChange = function(v, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom)
+    onLayoutChange = function(v, left, top, right, bottom, oldLeft, oldTop, oldRight)
       local width = right - left
       if width <= 0 or width == oldRight - oldLeft then return end
       local spanCount = computeSpanCount(width)
       if spanCount ~= layoutManager.spanCount then
         layoutManager.spanCount = spanCount
-        recyclerView.post(self:runIfAlive(function()
-          layoutManager.requestLayout()
-        end))
+        recyclerView.post(self:runIfAlive(function() layoutManager.requestLayout() end))
       end
     end,
   }))
   return PageToolModel.setupSingle(self, recyclerView, swipeRefresh)
 end
 
-function RecommendModel:setupSectionTabs(tabLayout)
-  if not tabLayout then return end
-
-  local function buildSectionUrl(sec)
-    if sec.section_id then
-      return string.format(
-      "https://api.zhihu.com/feed-root/section/%s?%schannelStyle=0",
-      sec.section_id,
-      sec.sub_page_id and "sub_page_id=" .. sec.sub_page_id .. "&" or ""
-      )
-    end
-    return self:getDefaultUrl()
-  end
-
-  tabLayout.clearOnTabSelectedListeners()
-  tabLayout.removeAllTabs()
-  self.sectionUrls = {}
-
-  self:loadSections(function(sections)
-    if not sections or #sections == 0 then
-      tabLayout.visibility = View.GONE
-      return
-    end
-
-    for _, sec in ipairs(sections) do
-      local name = sec.section_name or "推荐"
-      local tab = tabLayout.newTab()
-      tab.text = name
-      tabLayout.addTab(tab, false)
-      table.insert(self.sectionUrls, buildSectionUrl(sec))
-    end
-
-    tabLayout.visibility = View.VISIBLE
-
-    tabLayout.addOnTabSelectedListener(luajava.createProxy(TabLayout.OnTabSelectedListener, {
-      onTabSelected = function(tab)
-        local pos = tab.position
-        local url = self.sectionUrls[pos + 1]
-        if url then self:setSectionUrl(url) end
-      end,
-      onTabReselected = function(tab) self:refresh() end,
-    }))
-
-    if tabLayout.tabCount > 0 then
-      tabLayout.selectTab(tabLayout.getTabAt(0))
-      if #self.sectionUrls > 0 then
-        self:setSectionUrl(self.sectionUrls[1])
+function RecommendModel:initCache(limit)
+  if self.cacheLoaded then return end
+  limit = limit or Extensions.Config.getNumber(Constants.SharedDataKeys.FEED_CACHE, 0)
+  local saved = Storage.get("recommend_history", {})
+  if type(saved) == "table" then
+    for i = math.max(1, #saved - limit + 1), #saved do
+      local key = saved[i]
+      if type(key) == "string" and not self.cacheSet[key] then
+        self.cache[#self.cache + 1] = key
+        self.cacheSet[key] = true
       end
     end
-  end)
-end
-
-function RecommendModel:loadSections(callback)
-  local url = "https://api.zhihu.com/feed-root/sections/query/v2"
-  self:fetch(url, nil, function(success, data)
-    if not success then
-      if callback then callback(nil) end
-      return
-    end
-
-    if not data.selected_sections then
-      if callback then callback(nil) end
-      return
-    end
-
-    if not Extensions.Config.getBool(Constants.SharedDataKeys.CLOSE_RECOMMEND_ALL_SECTION) then
-      table.insert(data.selected_sections, 1, { section_name = "全站" })
-    end
-
-    if callback then callback(data.selected_sections) end
-  end)
-end
-
-function RecommendModel:initCache()
-  if self.cacheLoaded then return end
-  self.cache = Storage.get("recommend_history", {})
+  end
   self.cacheLoaded = true
 end
 
@@ -162,20 +85,17 @@ function RecommendModel:scheduleSaveCache()
   self.cacheDirty = true
   if self.cacheFlushScheduled then return end
   self.cacheFlushScheduled = true
-  Helpers.UI.runDelayed(0, self:runIfAlive(function()
+  self.scope:defer(0, function()
     self.cacheFlushScheduled = false
     if self.cacheDirty then
       self.cacheDirty = false
       self:saveCache()
     end
-  end))
+  end)
 end
 
 function RecommendModel:isDuplicate(key)
-  for _, v in ipairs(self.cache) do
-    if v == key then return true end
-  end
-  return false
+  return self.cacheSet[key] == true
 end
 
 -- 追加去重键，超出上限时从头裁剪到上限
@@ -184,14 +104,21 @@ end
 function RecommendModel:addToCache(key, limit)
   limit = limit or Extensions.Config.getNumber(Constants.SharedDataKeys.FEED_CACHE)
   while #self.cache > 0 and #self.cache >= limit do
-    table.remove(self.cache, 1)
+    local old = table.remove(self.cache, 1)
+    self.cacheSet[old] = nil
   end
   table.insert(self.cache, key)
+  self.cacheSet[key] = true
   self:scheduleSaveCache()
 end
 
+function RecommendModel:destroy()
+  if self.cacheDirty then self:saveCache() end
+  PageToolModel.destroy(self)
+end
+
 function RecommendModel:reportRead(readData, isRead)
-  if not Extensions.Account.isLoggedIn() then return end
+  if not readData or not Extensions.Account.isLoggedIn() then return end
   local state = isRead and '"r"' or '"t"'
   local postData = string.format('targets=%s',
   NetWork.urlEncode('[[' .. state .. ',' .. readData .. ']]'))
@@ -249,7 +176,7 @@ function RecommendModel:showDislikeMenu(item, anchor)
                 end
               end)
              elseif raw_button.action.intent_url then
-              Router.go("browser", { url = "https://www.zhihu.com/report?id=" .. raw_button.action.intent_url .. "&source=android" })
+              Router.go(Routes.browser, { url = "https://www.zhihu.com/report?id=" .. raw_button.action.intent_url .. "&source=android" })
             end
           end
         })
@@ -282,53 +209,27 @@ function RecommendModel:showDislikeMenu(item, anchor)
 end
 
 function RecommendModel:parseItem(rawItem)
-  if rawItem.type ~= "feed" then return nil end
-
+  if not rawItem or rawItem.type ~= "feed" then return nil end
   local target = Helpers.ZhihuItem.unwrap(rawItem)
-  local author = Helpers.ZhihuItem.authorOf(target.author)
-  local authorName = author and author.name or ""
-
-  local contentType = target.type
-  local id = tostring(target.id)
-
-  local cacheKey = contentType .. "_" .. id
-
-  local feedCacheLimit = Extensions.Config.getNumber(Constants.SharedDataKeys.FEED_CACHE)
-  if feedCacheLimit > 1 then
-    self:initCache()
-    if self:isDuplicate(cacheKey) then
+  if not target.id or not target.type then return nil end
+  local feedCacheLimit = math.floor(Extensions.Config.getNumber(Constants.SharedDataKeys.FEED_CACHE, 0))
+  if feedCacheLimit > 1 then self:initCache(feedCacheLimit) end
+  local ctx = {
+    unwrap = function() return target end,
+    authorOf = Helpers.ZhihuItem.authorOf,
+    titleOf = Helpers.ZhihuItem.titleOf,
+    voteupOf = Helpers.ZhihuItem.voteupOf,
+    fromHtml = function() return fromHtml(target.excerpt or target.excerpt_title) end,
+    duplicate = feedCacheLimit > 1 and function(key) return self:isDuplicate(key) end or nil,
+    addKey = feedCacheLimit > 1 and function(key) self:addToCache(key, feedCacheLimit) end or nil,
+    onDuplicate = function(raw)
       if Extensions.Config.getBool(Constants.SharedDataKeys.FEED_CACHE_TIP) then
         tip("找到重复内容")
       end
-      self:reportRead(rawItem.brief, true)
-      return nil
-    end
-    self:addToCache(cacheKey, feedCacheLimit)
-  end
-
-  -- pin 卡标题带作者名前缀，其余类型走统一取标题链
-  local title
-  if contentType == "pin" then
-    title = authorName .. "发表了想法"
-   else
-    title = Helpers.ZhihuItem.titleOf(target)
-  end
-
-  local preview = authorName .. " : " .. (target.excerpt or target.excerpt_title or "")
-
-  return {
-    id = id,
-    type = contentType,
-    title = title,
-    preview = preview ~= "" and fromHtml(preview) or nil,
-    voteupCount = Helpers.ZhihuItem.voteupOf(target),
-    commentCount = target.comment_count or 0,
-    author = author,
-    readInfo = {
-      isRead = false,
-      data = rawItem.brief,
-    },
+      self:reportRead(raw.brief, true)
+    end,
   }
+  return Pipeline.parseFeedItem(rawItem, ctx)
 end
 
 function RecommendModel:createAdapter(dataList)
@@ -338,10 +239,18 @@ function RecommendModel:createAdapter(dataList)
       return SimpleRecyclerAdapter.inflate(Layouts.cards.recommend)
     end,
     onBind = function(views, item, position, holder)
-      views.title.text = item.title or ""
+      views.title.text = htmlToText(item.title)
       views.preview.text = item.preview or ""
+      views.preview.visibility = item.preview and item.preview ~= "" and View.VISIBLE or View.GONE
+      local author = item.author or {}
+      views.author.text = author.name or ""
+      local hasAvatar = author.avatarUrl and author.avatarUrl ~= ""
+      views.avatar.visibility = hasAvatar and View.VISIBLE or View.GONE
+      if hasAvatar then Helpers.Image.load(views.avatar, author.avatarUrl) end
       views.like_count.text = tostring(item.voteupCount)
       views.comment_count.text = tostring(item.commentCount)
+      views.like_layout.contentDescription = item.voteupCount .. " 赞同"
+      views.comment_layout.contentDescription = item.commentCount .. " 评论"
 
       -- 长按卡片显示不感兴趣菜单
       views.card.onLongClick = function()

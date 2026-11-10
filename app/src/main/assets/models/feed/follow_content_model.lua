@@ -1,6 +1,9 @@
 -- models/feed/follow_content_model.lua
 -- 关注内容（问题/收藏夹/话题/专栏/用户等）- PageToolModel，多 Tab
 
+import "android.view.View"
+
+local ListItem = require("layout.pages.home.list_item")
 local PageToolModel = require("models.base.page_tool_model")
 local SimpleRecyclerAdapter = require("components.adapter.simple_recycler_adapter")
 
@@ -15,8 +18,6 @@ function FollowContentModel:ctor(userId)
     { name = "收藏夹", key = "collections" },
     { name = "话题", key = "topics" },
     { name = "专栏", key = "columns" },
-    -- 可能需要其他布局，不搞了
-    -- { name = "用户", key = "followees" },
     { name = "专题", key = "specials" },
     { name = "圆桌", key = "roundtables" },
   }
@@ -125,33 +126,29 @@ function FollowContentModel:parseRoundtable(item)
   }
 end
 
+local ICONS = {
+  question = "twotone_message",
+  collection = "outline_bookmark_border",
+  topic = "twotone_bubble_chart",
+  column = "twotone_book",
+  special = "twotone_list_alt",
+  roundtable = "twotone_group",
+}
+
 function FollowContentModel:createAdapter(dataList)
   return SimpleRecyclerAdapter.new({
     items = dataList,
-    getItemViewType = function(position, item)
-      return 0
-    end,
-    onCreateView = function(viewType)
-      return SimpleRecyclerAdapter.inflate(Layouts.cards.basic)
-    end,
-    onBind = function(views, item, position, holder)
-      -- holder 复用，无头像时要显式收起，否则残留上一条的图
-      if item.avatarUrl and item.avatarUrl ~= "" then
-        views.avatar.visibility = View.VISIBLE
-        Helpers.Image.load(views.avatar, item.avatarUrl)
-       else
-        views.avatar.visibility = View.GONE
+    onCreateView = function() return SimpleRecyclerAdapter.inflate(ListItem.layout) end,
+    onBind = function(views, item, position)
+      ListItem.shape(views.card, position == 0, position + 1 == #dataList)
+      views.icon.imageBitmap = Helpers.Static.materialIcon(ICONS[item.type])
+      views.title.text = htmlToText(item.title or "")
+      local description = htmlToText(item.preview or "")
+      if item.bottomText and item.bottomText ~= "" then
+        description = description == "" and item.bottomText or description .. " · " .. item.bottomText
       end
-
-      views.title.text = item.title or ""
-
-      views.preview.text = item.preview or ""
-      views.preview.visibility = item.preview and View.VISIBLE or View.GONE
-
-      local hasBottom = item.bottomText and item.bottomText ~= ""
-      views.bottom_text.text = item.bottomText or ""
-      views.bottom_text.visibility = hasBottom and View.VISIBLE or View.GONE
-
+      views.subtitle.text = description
+      views.subtitle.visibility = description ~= "" and View.VISIBLE or View.GONE
       views.card.onClick = function()
         Helpers.ZhihuParser.go(item.type, { id = item.id }, { sharedElement = views.card })
       end

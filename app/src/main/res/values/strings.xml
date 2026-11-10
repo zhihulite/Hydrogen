@@ -4,4 +4,5 @@
     <string name="settings">Settings</string>
     <string name="exit_toast">Press again to exit the program.</string>
     <string name="Hydrogen_data">Data on Hydrogen</string>
+    <string name="lua_adapter_error">适配器错误：%1$s</string>
 </resources>

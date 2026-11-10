@@ -4,7 +4,7 @@
 local M = {}
 
 import "androidx.recyclerview.widget.ConcatAdapter"
-import "org.luajvm.android.widget.LuaCustRecyclerAdapter"
+import "io.github.zhihulite.hydrogen.lua.widget.LuaCustRecyclerAdapter"
 
 -- 创建单个视图的适配器
 

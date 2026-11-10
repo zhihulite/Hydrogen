@@ -1,6 +1,9 @@
 -- core/app_theme.lua
 -- 主题管理
 
+local ThemeColors = luajava.bindClass("io.github.zhihulite.hydrogen.theme.ThemeColors")
+local DynamicColors = luajava.bindClass("com.google.android.material.color.DynamicColors")
+
 local M = {}
 
 import "android.view.View"
@@ -154,7 +157,6 @@ end
 --- 动态取色是否可用（SDK 与厂商白名单门，异常按不可用）
 --- @return boolean
 function M.isDynamicColorAvailable()
-  local ThemeColors = luajava.bindClass("com.hydrogen.theme.ThemeColors")
   local ok, available = pcall(ThemeColors.isDynamicAvailable)
   return ok and available == true
 end
@@ -175,20 +177,12 @@ function M.applyTheme()
   -- 获取主题资源 ID
   local resources = activity.resources
   local packageName = activity.packageName
-  local themeResId = 0
-
-  if themeName == "Dynamic" then
-    -- 动态取色覆盖层会盖掉全部颜色 attr，基底仅作失败回落
+  local hasOverlay = themeName == "Dynamic" or themeName == "Custom"
+  local base = hasOverlay and "Default" or themeName
+  local themeResId = resources.getIdentifier("Theme." .. base, "style", packageName)
+  if themeResId == 0 then
+    M.setThemeConfig("Default")
     themeResId = resources.getIdentifier("Theme.Default", "style", packageName)
-   elseif themeName == "Custom" then
-    themeResId = resources.getIdentifier("Theme.Default", "style", packageName)
-   else
-    themeResId = resources.getIdentifier("Theme." .. themeName, "style", packageName)
-    -- 主题名失效时回落默认主题，并写回配置
-    if themeResId == 0 then
-      M.setThemeConfig("Default")
-      themeResId = resources.getIdentifier("Theme.Default", "style", packageName)
-    end
   end
   if themeResId ~= 0 then
     activity.theme = themeResId
@@ -197,16 +191,12 @@ function M.applyTheme()
   -- 动态/自定义取色须在静态主题叠加之后：setTheme 是 applyStyle 叠加，
   -- 先应用会被静态色板压回。失败保持 Default 底色，不回写配置
   if themeName == "Dynamic" then
-    pcall(function()
-      local DynamicColors = luajava.bindClass("com.google.android.material.color.DynamicColors")
-      DynamicColors.applyToActivityIfAvailable(activity)
-    end)
+    pcall(DynamicColors.applyToActivityIfAvailable, activity)
    elseif themeName == "Custom" then
     local seed = getCustomSeedColor()
     if seed then
       local variant = Extensions.Config.getString(Constants.SharedDataKeys.CUSTOM_COLOR_VARIANT) or "Content"
       local contrast = Extensions.Config.get(Constants.SharedDataKeys.CUSTOM_COLOR_CONTRAST) or 0
-      local ThemeColors = luajava.bindClass("com.hydrogen.theme.ThemeColors")
       pcall(ThemeColors.applyCustomColors, activity, seed, variant, tonumber(contrast) or 0, M.isAppNight())
     end
   end
