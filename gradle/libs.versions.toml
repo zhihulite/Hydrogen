@@ -4,7 +4,7 @@ webviewup = "0.1.0"
 agp = "9.5.1"
 zxing-embedded = "4.3.0"
 zxing-core = "3.5.4"
-luajvm = "v1.0.0"
+luajvm = "v1.0.1"
 material = "1.14.0"
 hiddenapibypass = "6.2"
 
