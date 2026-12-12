@@ -19,14 +19,8 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        // luajvm 引擎与定制 material 经 JitPack 从源码构建
-        maven {
-            url 'https://jitpack.io'
-            content {
-                includeGroup 'com.github.zhihulite.luajvm'
-                includeModule 'com.github.zhihulite', 'material-components-android'
-            }
-        }
+        // luajvm 引擎、定制 material 及 webviewup/PhotoView 等经 JitPack 解析
+        maven { url 'https://jitpack.io' }
     }
 }
 
