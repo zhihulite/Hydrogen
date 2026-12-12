@@ -17,19 +17,16 @@ plugins {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        // zhihulite 自建仓库：luajvm 引擎 + 定制 material
-        maven {
-            name = 'zhihulite-releases'
-            url = 'https://raw.githubusercontent.com/zhihulite/maven-repository/main/repository/releases'
-            content {
-                includeGroup 'io.github.zhihulite'
-                // 只拦 material 一个模块，其余 com.google.* 仍走 google()
-                includeModule 'com.google.android.material', 'material'
-            }
-        }
         google()
         mavenCentral()
-        maven { url 'https://jitpack.io' }
+        // luajvm 引擎与定制 material 经 JitPack 从源码构建
+        maven {
+            url 'https://jitpack.io'
+            content {
+                includeGroup 'com.github.zhihulite.luajvm'
+                includeModule 'com.github.zhihulite', 'material-components-android'
+            }
+        }
     }
 }
 
