@@ -4,7 +4,8 @@ webviewup = "0.1.0"
 agp = "9.5.1"
 zxing-embedded = "4.3.0"
 zxing-core = "3.5.4"
-luajvm = "1.0.0"
+luajvm = "v1.0.0"
+material = "1.14.0"
 hiddenapibypass = "6.2"
 
 [libraries]
@@ -16,9 +17,11 @@ zxing-embedded = { module = "com.journeyapps:zxing-android-embedded", version.re
 zxing-core = { module = "com.google.zxing:core", version.ref = "zxing-core" }
 hiddenapibypass = { group = "org.lsposed.hiddenapibypass", name = "hiddenapibypass", version.ref = "hiddenapibypass" }
 
-# luajvm 引擎（Lua 5.5.1 纯 Java 移植）
-luajvm-core = { group = "io.github.zhihulite", name = "luajvm-core", version.ref = "luajvm" }
-luajvm-android = { group = "io.github.zhihulite", name = "luajvm-android", version.ref = "luajvm" }
+# luajvm 引擎（Lua 5.5.1 纯 Java 移植，经 JitPack 从源码构建）
+luajvm-core = { group = "com.github.zhihulite.luajvm", name = "luajvm-core", version.ref = "luajvm" }
+luajvm-android = { group = "com.github.zhihulite.luajvm", name = "luajvm-android", version.ref = "luajvm" }
+# 定制 material（luajvm-android 的传递依赖，经 JitPack 构建）
+material = { group = "com.github.zhihulite", name = "material-components-android", version.ref = "material" }
 
 [plugins]
 android-application = { id = "com.android.application", version.ref = "agp" }
