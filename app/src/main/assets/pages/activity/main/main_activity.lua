@@ -13,6 +13,7 @@ import "android.net.ConnectivityManager"
 import "androidx.fragment.app.FragmentManager"
 import "android.view.accessibility.AccessibilityEvent"
 import "android.view.KeyEvent"
+import "com.google.android.material.dialog.MaterialAlertDialogBuilder"
 import "com.norman.webviewup.lib.WebViewUpgrade"
 import "com.norman.webviewup.lib.source.UpgradePackageSource"
 
@@ -95,6 +96,19 @@ function MainActivity:onCreate(params)
   self.startupIntentDataUrl = params.intentDataUrl
   self:setupWebViewSwitch()
   self:setupSmartNoImage()
+  local key = Constants.SharedDataKeys.MAINTENANCE_NOTICE_SHOWN
+  if not Extensions.Config.getBool(key) then
+    MaterialAlertDialogBuilder(activity)
+    .setTitle("维护状态提示")
+    .setMessage("由于相关原因，Hydrogen 项目维护已延缓，更新可能较慢。\n\n推荐使用同类优秀项目：Zhihu++。")
+    .setCancelable(false)
+    .setPositiveButton("我知道了", nil)
+    .setNeutralButton("查看 Zhihu++", { onClick = self:runIfAlive(function()
+        Helpers.UI.openUrl("https://github.com/zly2006/zhihu-plus-plus")
+    end) })
+    .show()
+    Extensions.Config.set(key, true)
+  end
   self:setupFragmentLoader()
   self:setupVolumeController()
   if Extensions.Config.getBool(Constants.SharedDataKeys.AUTO_CLEAN_CACHE) then

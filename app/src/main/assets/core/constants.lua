@@ -60,6 +60,7 @@ local SETTINGS = {
   { name = "ALLOW_LOAD_CODE", default = false, desc = "允许加载代码" },
   { name = "ERUDA", default = false, desc = "Eruda调试工具" },
   { name = "AUTO_CHECK_UPDATE", default = true, desc = "自动检测更新" },
+  { name = "MAINTENANCE_NOTICE_SHOWN", default = false, desc = "已确认维护状态提示" },
   { name = "UDID", default = nil, desc = "唯一id" },
   { name = "SEARCH_URL_TEMPLATE", default = "https://www.bing.com/search?q=site%3Azhihu.com%20", desc = "搜索引擎模板" },
   { name = "FEED_CACHE_TIP", default = false, desc = "主页重复缓存提示" },
