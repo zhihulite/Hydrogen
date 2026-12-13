@@ -50,7 +50,7 @@ function DailyBaseModel:createAdapter()
       return SimpleRecyclerAdapter.inflate(Layouts.cards.daily)
     end,
     onBind = function(views, item, position, holder)
-      views.title.text = item.title or ""
+      views.title.text = htmlToText(item.title)
       local hasImage = item.imageUrl and item.imageUrl ~= ""
       views.image_container.visibility = hasImage and View.VISIBLE or View.GONE
       if hasImage then

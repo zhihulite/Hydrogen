@@ -203,7 +203,7 @@ function TopicModel:createAdapter(dataList, key)
       return SimpleRecyclerAdapter.inflate(Layouts.cards.topic)
     end,
     onBind = function(views, item, position, holder)
-      views.title.text = item.title
+      views.title.text = htmlToText(item.title)
 
       local hasPreview = item.preview and item.preview ~= ""
       views.preview.text = item.preview or ""

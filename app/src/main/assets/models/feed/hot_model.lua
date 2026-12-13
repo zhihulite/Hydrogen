@@ -51,7 +51,7 @@ function HotModel:createAdapter()
     end,
     onBind = function(views, item, position, holder)
       views.rank.text = tostring(item.rank)
-      views.title.text = item.title or ""
+      views.title.text = htmlToText(item.title)
       views.heat_row.visibility = item.heat and View.VISIBLE or View.GONE
 
       if item.heat then

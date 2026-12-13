@@ -322,7 +322,7 @@ function PeopleModel:createAdapter(dataList)
     end,
     onBind = function(views, item, position, holder)
       views.action_text.text = item.actionText or ""
-      views.title.text = item.title or ""
+      views.title.text = htmlToText(item.title)
 
       local hasPreview = item.preview and item.preview ~= ""
       views.preview.text = item.preview or ""

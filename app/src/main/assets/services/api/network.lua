@@ -203,19 +203,33 @@ end
 
 -- 获取Cookie
 function M.getCookie(url)
-  return CookieManager.instance.getCookie(url)
+  local cm = CookieManager.instance
+  return cm.getCookie(url)
 end
 
 -- 设置Cookie
 function M.setCookie(url, cookie)
-  CookieManager.instance.setCookie(url, cookie)
-  CookieManager.instance.flush()
+  local cm = CookieManager.instance
+  cm.setCookie(url, cookie)
+  cm.flush()
+end
+
+-- 清空指定名字的单个 cookie
+function M.clearCookie(url, name)
+  local host = url:match("^https?://([^/]+)"):match("^([^:]+)")
+  local parts = {}
+  for p in host:gmatch("[^.]+") do table.insert(parts, p) end
+  local domain = #parts >= 2 and ("." .. parts[#parts - 1] .. "." .. parts[#parts]) or host
+  local cm = CookieManager.instance
+  cm.setCookie(url, name .. "=; Path=/; Max-Age=0; Domain=" .. domain)
+  cm.flush()
 end
 
 -- 清除所有Cookie
 function M.clearCookies()
-  CookieManager.instance.removeAllCookies(nil)
-  CookieManager.instance.flush()
+  local cm = CookieManager.instance
+  cm.removeAllCookies(nil)
+  cm.flush()
 end
 
 -- URL编码

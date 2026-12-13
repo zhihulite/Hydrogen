@@ -30,7 +30,7 @@ function ThinkModel:parseItem(rawItem)
   end)
 
   local title = target.excerpt or ""
-  title = title:gsub("<[^>]+>", "")
+  title = htmlToText(title)
   if title == "" then title = "一个想法" end
 
   return {

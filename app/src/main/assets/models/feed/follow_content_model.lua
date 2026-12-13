@@ -143,7 +143,7 @@ function FollowContentModel:createAdapter(dataList)
         views.avatar.visibility = View.GONE
       end
 
-      views.title.text = item.title or ""
+      views.title.text = htmlToText(item.title)
 
       views.preview.text = item.preview or ""
       views.preview.visibility = item.preview and View.VISIBLE or View.GONE

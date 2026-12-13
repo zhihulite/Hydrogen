@@ -1,3 +1,3 @@
-版本 0.614：修复付费回答加载、登录过期提示与预测性返回跟随设置；升级 AGP 与 HiddenApiBypass；主题选择页重构与动态取色；修复评论贴图与表情解析等。
+版本 0.615：修复卡片标题中的 HTML 显示问题。
 
-说明：本应用的 Gradle versionCode 固定为 1，实际版本以 assets/core/app_info.lua 中的 0.614 为准。
+说明：本应用的 Gradle versionCode 固定为 1，实际版本以 assets/core/app_info.lua 中的 0.615 为准。

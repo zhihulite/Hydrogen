@@ -3,9 +3,11 @@
 import "android.view.Gravity"
 import "androidx.core.view.ViewCompat"
 import "android.view.GestureDetector"
+import "android.webkit.CookieManager"
 import "androidx.viewpager.widget.ViewPager"
 import "java.lang.Runnable"
 import "com.google.android.material.dialog.MaterialAlertDialogBuilder"
+import "org.luajvm.android.widget.LuaWebView"
 
 local LuaPagerAdapter = luajava.bindClass("org.luajvm.android.widget.LuaPagerAdapter")
 local FrameLayout = luajava.bindClass("android.widget.FrameLayout")
@@ -21,6 +23,7 @@ local DailyModel = require("models.feed.daily_model")
 local CollectionTabModel = require("models.collection.collection_tab_model")
 local FollowContentModel = require("models.feed.follow_content_model")
 local UserModel = require("models.user.user_model")
+local WebViewHelper = require("components.views.web_view_helper")
 
 local HomeFragment = Extensions.Class(BaseFragment, {"home"})
 
@@ -621,10 +624,74 @@ function HomeFragment:setupRecommendSectionTabs()
   end
 end
 
+function HomeFragment:checkZseCookie(userId)
+  if not userId then return end
+
+  local function hasZseCookie()
+    local cookie = NetWork.getCookie("https://www.zhihu.com/")
+    if not cookie then return false end
+    local value = cookie:match("^%s*__zse_ck%s*=%s*([^;%s]+)")
+    or cookie:match(";%s*__zse_ck%s*=%s*([^;%s]+)")
+    return value ~= nil and value ~= '""'
+  end
+
+  if hasZseCookie() then return end
+
+  local webView = loadlayout({ LuaWebView, layout_width = "fill", layout_height = "wrap" })
+  local helper = WebViewHelper.new(webView)
+  local dialog, completing, destroyed = nil, false, false
+
+  local function canComplete()
+    return not destroyed and dialog and dialog.isShowing()
+    and Extensions.Account.getUserId() == userId and hasZseCookie()
+  end
+
+  local function tryComplete()
+    if destroyed or completing then return true end
+    if not hasZseCookie() then return false end
+    completing = true
+    activity.window.decorView.post(self:runIfAlive(function()
+      if not canComplete() then completing = false return end
+      CookieManager.instance.flush()
+      tip("已获取 __zse_ck")
+      dialog.dismiss()
+    end))
+    return true
+  end
+
+  local function onDismiss()
+    destroyed = true
+    local parent = webView.parent
+    if parent then parent.removeView(webView) end
+    helper:destroy()
+    luajava.clear(webView)
+    dialog = nil
+  end
+
+  -- 此处不能设置为知乎 Hybrid App 的 UA：知乎目前仅在 Web 端校验 __zse_ck
+  -- 更简单的绕过方式是修改请求头中的 zse_93 值，例如 101_platform_3.0，其中 platform 为 3 表示小程序、4 表示 Android、5 表示 iOS
+  helper:initSettings():setWebViewClient({
+    shouldOverrideUrlLoading = self:runIfAlive(function() return tryComplete() end),
+    onPageStarted = self:runIfAlive(function() tryComplete() end),
+    onPageFinished = self:runIfAlive(function() tryComplete() end),
+  }):setWebChromeClient()
+
+  dialog = MaterialAlertDialogBuilder(activity)
+  .setTitle("获取 __zse_ck")
+  .setMessage("需要获取 __zse_ck，正在加载你的知乎个人主页。请按页面提示完成验证。")
+  .setCancelable(false)
+  .setView(webView)
+  .show()
+  dialog.onDismiss = onDismiss
+
+  webView.loadUrl("https://www.zhihu.com/people/" .. NetWork.urlEncode(userId))
+end
+
 function HomeFragment:onLoginSuccess()
   buildHeaders()
   self.loginReady = true
   local userId = Extensions.Account.getUserId()
+  self:checkZseCookie(userId)
   if self.pageModels.collections then
     self.pageModels.collections:setUserId(userId)
   end

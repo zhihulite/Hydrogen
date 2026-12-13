@@ -70,10 +70,11 @@ function CollectionTabModel:createAdapter(dataList)
       return SimpleRecyclerAdapter.inflate(Layouts.cards.collection_tab)
     end,
     onBind = function(views, item, position, holder)
+      local title = htmlToText(item.title)
       if item.isDefault then
-        views.title.text = item.title .. " (默认)"
+        views.title.text = title .. " (默认)"
        else
-        views.title.text = item.title or ""
+        views.title.text = title
       end
       local previewText = item.preview or ""
       if previewText == "" then

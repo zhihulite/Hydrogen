@@ -173,14 +173,14 @@ function PeopleMoreModel:createAdapter(dataList)
     onBind = function(views, item, position, holder)
       if isUnderline then
         views.content.text = item.title or ""
-        views.source_title.text = item.preview or ""
+        views.source_title.text = htmlToText(item.preview)
         views.bottom_text.text = item.bottomText or ""
 
         views.card.onClick = function()
           Helpers.ZhihuParser.goUrl(item.url, { sharedElement = views.card })
         end
        else
-        views.title.text = item.title or ""
+        views.title.text = htmlToText(item.title)
 
         local hasPreview = item.preview and item.preview ~= ""
         views.preview.text = item.preview or ""
