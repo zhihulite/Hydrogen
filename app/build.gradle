@@ -2,6 +2,36 @@ plugins {
     alias(libs.plugins.android.application)
 }
 
+// 从 assets/core/app_info.lua 读取版本信息，versionCode 由 M.version 换算（0.615 -> 615）
+def readAppVersionInfo() {
+    def version = "0"
+    def versionCode = 1
+    def versionName = "new"
+    def appInfoFile = file("src/main/assets/core/app_info.lua")
+    if (appInfoFile.exists()) {
+        try {
+            def text = appInfoFile.getText('UTF-8')
+            def versionMatcher = text =~ /M\.version\s*=\s*([\d.]+)/
+            if (versionMatcher.find()) {
+                version = versionMatcher.group(1)
+                def parts = version.tokenize('.')
+                def major = parts[0] as int
+                def minor = parts.size() > 1 ? (parts[1] as int) : 0
+                versionCode = major * 1000 + minor
+            }
+            def nameMatcher = text =~ /M\.versionName\s*=\s*"([^"]+)"/
+            if (nameMatcher.find()) {
+                versionName = nameMatcher.group(1)
+            }
+        } catch (Exception e) {
+            println "WARNING: 无法读取 app_info.lua: ${e.message}"
+        }
+    }
+    return [version: version, versionCode: versionCode, versionName: versionName]
+}
+
+def appVersionInfo = readAppVersionInfo()
+
 // 为所有 Java 编译任务启用废弃 API 检测，编译时会在控制台输出使用了废弃 API 的具体位置
 tasks.withType(JavaCompile).configureEach {
     options.compilerArgs << '-Xlint:deprecation'
@@ -15,8 +45,8 @@ android {
         applicationId "com.zhihu.hydrogen.x"
         minSdk 24
         targetSdk 37
-        versionCode 1
-        versionName "new"
+        versionCode appVersionInfo.versionCode
+        versionName appVersionInfo.versionName
         resourceConfigurations += ['zh']
     }
 
@@ -94,37 +124,11 @@ dependencies {
     implementation fileTree("libs")
 }
 
-// 从 app 模块的 assets/core/app_info.lua 读取版本信息
-def getAppVersionInfo() {
-    def coreVersion = "unknown"
-    def coreVersionName = "unknown"
-    def appInfoFile = file("src/main/assets/core/app_info.lua")
-    if (appInfoFile.exists()) {
-        try {
-            def text = appInfoFile.getText('UTF-8')
-            // 匹配 M.version = 0.1
-            def versionMatcher = text =~ /M\.version\s*=\s*([\d.]+)/
-            if (versionMatcher.find()) {
-                coreVersion = versionMatcher.group(1)
-            }
-            // 匹配 M.versionName = "new"
-            def nameMatcher = text =~ /M\.versionName\s*=\s*"([^"]+)"/
-            if (nameMatcher.find()) {
-                coreVersionName = nameMatcher.group(1)
-            }
-        } catch (Exception e) {
-            println "WARNING: 无法读取 app_info.lua: ${e.message}"
-        }
-    }
-    return [version: coreVersion, versionName: coreVersionName]
-}
-
 // APK 命名：Hydrogen_<versionName>_<version>.apk（源自 assets/core/app_info.lua）
 androidComponents {
     onVariants(selector().all()) { variant ->
         variant.outputs.each { output ->
-            def info = getAppVersionInfo()
-            def newName = "Hydrogen_${info.versionName}_${info.version}.apk"
+            def newName = "Hydrogen_${appVersionInfo.versionName}_${appVersionInfo.version}.apk"
             output.outputFileName.set(newName)
         }
     }
