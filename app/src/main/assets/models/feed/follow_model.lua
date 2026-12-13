@@ -301,7 +301,7 @@ function FollowModel:bindNormalItem(views, item)
   bindHeader(views, item)
 
   if views.title then
-    views.title.text = item.title or ""
+    views.title.text = htmlToText(item.title)
   end
 
   if views.preview then
@@ -393,7 +393,7 @@ function FollowModel:setupSubList(views, items)
         if kind == "people" then
           self:bindPeopleSubItem(v, subItem)
          else
-          v.title.text = subItem.title or ""
+          v.title.text = htmlToText(subItem.title)
           local hasPreview = subItem.preview and subItem.preview ~= ""
           v.preview.text = subItem.preview or ""
           v.preview.visibility = hasPreview and View.VISIBLE or View.GONE

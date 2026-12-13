@@ -110,8 +110,7 @@ end
 
 function LoginActivity:clearCookie()
   Helpers.BottomDialog.confirm("确定清除 Cookie 吗？", self:runIfAlive(function()
-    CookieManager.instance.removeAllCookies(nil)
-    CookieManager.instance.flush()
+    NetWork.clearCookies()
     if self.webViewHelper then self.webViewHelper:reload() end
     tip("已清除 Cookie")
   end))

@@ -116,7 +116,7 @@ function PeopleListModel:createAdapter(dataList)
       return SimpleRecyclerAdapter.inflate(Layouts.cards.people_list)
     end,
     onBind = function(views, item, position, holder, adapter)
-      views.title.text = item.title or ""
+      views.title.text = htmlToText(item.title)
       views.preview.text = item.preview or ""
       Helpers.Image.load(views.avatar, item.avatarUrl)
 

@@ -65,6 +65,19 @@ _G.fromHtml = function(text)
   return Html.fromHtml(text)
 end
 
+--- 将 HTML 转换为不带样式的纯文本
+--- @param text string|nil
+--- @return string
+_G.htmlToText = function(text)
+  text = text or ""
+  if not text:find("[%c<&]") and text:sub(1, 1) ~= " "
+    and not text:find("  ", 1, true) and not text:find("\239\191\188", 1, true) then
+    return text
+  end
+  local plain = fromHtml(text).toString():gsub("\239\191\188", "")
+  return plain
+end
+
 -- 标准库扩展（table.merge/clone/size/dump）：extensions/stdlib_ext.lua 加载时自行挂到 table 全局
 
 -- 屏幕信息、字体、文字样式与卡片样式

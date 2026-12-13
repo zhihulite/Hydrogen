@@ -79,7 +79,7 @@ function SearchResultModel:parseItem(rawItem)
   return {
     id = tostring(target.id),
     type = itemType,
-    title = fromHtml(title or ""),
+    title = title or "",
     preview = preview,
     voteupCount = Helpers.ZhihuItem.voteupOf(target),
     commentCount = target.comment_count or 0,
@@ -95,7 +95,7 @@ function SearchResultModel:createAdapter(dataList)
     end,
     onBind = function(views, item, position, holder)
       views.action_text.text = item.actionText or ""
-      views.title.text = item.title or ""
+      views.title.text = htmlToText(item.title)
       views.preview.text = item.preview or ""
       views.like_count.text = tostring(item.voteupCount)
       views.comment_count.text = tostring(item.commentCount)

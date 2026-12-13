@@ -74,7 +74,7 @@ function TopicFragment:updateSortMenuVisibility(tabKey)
   if not toolbar then return end
 
   -- 排序项只区分「列表 Tab 有 / 详情 Tab 无」两种状态，状态不变时跳过整体重建
-  local needSort = tabKey and tabKey ~= "detail"
+  local needSort = tabKey ~= nil and tabKey ~= "detail"
   if self.sortMenuVisible == needSort then return end
   self.sortMenuVisible = needSort
 

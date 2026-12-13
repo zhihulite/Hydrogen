@@ -47,7 +47,7 @@ function QuestionModel:createAdapter(dataList)
       return SimpleRecyclerAdapter.inflate(Layouts.cards.question_answer)
     end,
     onBind = function(views, item, position, holder)
-      views.title.text = item.title
+      views.title.text = htmlToText(item.title)
       views.preview.text = item.preview or ""
       views.like_count.text = tostring(item.voteupCount)
       views.comment_count.text = tostring(item.commentCount)

@@ -134,7 +134,7 @@ function HistoryFragment:initListView()
     end,
     onBind = function(views, item, position)
       views.type_text.text = item.typeName or "内容"
-      views.title.text = item.title or ""
+      views.title.text = htmlToText(item.title)
       local hasPreview = item.preview and item.preview ~= ""
       views.preview.visibility = hasPreview and View.VISIBLE or View.GONE
       views.preview.text = item.preview or ""

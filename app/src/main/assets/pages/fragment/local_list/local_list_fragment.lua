@@ -117,7 +117,7 @@ function LocalListFragment:initListView()
     items = self.items,
     onCreateView = function() return SimpleRecyclerAdapter.inflate(Layouts.cards.local_list) end,
     onBind = function(views, item, position)
-      views.title.text = item.title or ""
+      views.title.text = htmlToText(item.title)
       views.count.text = string.format("%d个内容", #item.authors)
       views.time.text = os.date("%Y-%m-%d %H:%M", math.floor(item.timestamp / 1000))
       views.card.onClick = function() self:showAuthorsDialog(item) end
