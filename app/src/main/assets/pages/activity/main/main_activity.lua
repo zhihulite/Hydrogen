@@ -91,11 +91,7 @@ function MainActivity:setupSmartNoImage()
   end
 end
 
-function MainActivity:onCreate(params)
-  params = params or {}
-  self.startupIntentDataUrl = params.intentDataUrl
-  self:setupWebViewSwitch()
-  self:setupSmartNoImage()
+function MainActivity:showMaintenanceNotice()
   local key = Constants.SharedDataKeys.MAINTENANCE_NOTICE_SHOWN
   if not Extensions.Config.getBool(key) then
     MaterialAlertDialogBuilder(activity)
@@ -109,6 +105,14 @@ function MainActivity:onCreate(params)
     .show()
     Extensions.Config.set(key, true)
   end
+end
+
+function MainActivity:onCreate(params)
+  params = params or {}
+  self.startupIntentDataUrl = params.intentDataUrl
+  self:setupWebViewSwitch()
+  self:setupSmartNoImage()
+  self:showMaintenanceNotice()
   self:setupFragmentLoader()
   self:setupVolumeController()
   if Extensions.Config.getBool(Constants.SharedDataKeys.AUTO_CLEAN_CACHE) then
