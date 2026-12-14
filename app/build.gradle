@@ -76,8 +76,8 @@ android {
     buildTypes {
         release {
             signingConfig signingConfigs.release
-            // 必须要禁用 R8
-            minifyEnabled false
+            // 启用 R8：proguard-rules.pro 配置为不混淆/不压缩/不优化，仅抹除调试元数据
+            minifyEnabled true
             //noinspection NotShrinkingResources
             shrinkResources false
             proguardFiles(getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro')
