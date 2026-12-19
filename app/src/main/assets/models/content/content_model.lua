@@ -11,6 +11,7 @@ local contentTypes = {
     webUrl = "https://www.zhihu.com/appview/p/",
     shareUrl = "https://zhuanlan.zhihu.com/p/",
     typeKey = "article",
+    name = "文章",
     allowFavorite = true,
   },
   ["pin"] = {
@@ -18,6 +19,7 @@ local contentTypes = {
     webUrl = "https://www.zhihu.com/appview/pin/",
     shareUrl = "https://www.zhihu.com/pin/",
     typeKey = "pin",
+    name = "想法",
     allowFavorite = true,
   },
   ["zvideo"] = {
@@ -25,6 +27,7 @@ local contentTypes = {
     webUrl = "https://www.zhihu.com/zvideo/",
     shareUrl = "https://www.zhihu.com/zvideo/",
     typeKey = "zvideo",
+    name = "视频",
     allowFavorite = true,
   },
   ["drama"] = {
@@ -32,6 +35,7 @@ local contentTypes = {
     webUrl = "https://www.zhihu.com/theater/",
     shareUrl = "https://www.zhihu.com/theater/",
     typeKey = "drama",
+    name = "短剧",
     allowFavorite = false,
   },
   ["roundtable"] = {
@@ -39,6 +43,7 @@ local contentTypes = {
     webUrl = "https://www.zhihu.com/roundtable/",
     shareUrl = "https://www.zhihu.com/roundtable/",
     typeKey = "roundtable",
+    name = "圆桌",
     allowFavorite = false,
   },
   ["special"] = {
@@ -46,6 +51,7 @@ local contentTypes = {
     webUrl = "https://www.zhihu.com/special/",
     shareUrl = "https://www.zhihu.com/special/",
     typeKey = "special",
+    name = "专题",
     allowFavorite = false,
   }
 }
@@ -89,16 +95,18 @@ function ContentModel:parseResponse(response)
 
   if self.contentType == "pin" then
     if response.content and #response.content > 0 then
-      data.title = response.content[1].title or "一个想法"
+      data.title = response.content[1].title or ""
     end
     data.voteupCount = Helpers.ZhihuItem.voteupOf(response)
   end
 
-  if data.title == "" then
-    data.title = "无标题"
-  end
-
   data.author = Helpers.ZhihuItem.authorOf(response.author)
+  if data.title == "" then
+    -- 无标题时回退为「作者名的类型」，如“哈哈的想法”
+    local authorName = data.author and data.author.name or ""
+    local name = self.typeInfo.name
+    data.title = authorName ~= "" and (authorName .. "的" .. name) or name
+  end
 
   return data
 end

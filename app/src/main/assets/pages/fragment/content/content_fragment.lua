@@ -83,7 +83,6 @@ function ContentFragment:initViews()
   if self.contentType == "article" then
     self:setupBottomBar()
     local header = views.user_card_wrapper
-    views.reading_title.textSize = 26
     views.webview.onScrollChange = self:runIfAlive(function(view, x, y)
       header.translationY = -math.min(y, header.height)
     end)
@@ -264,7 +263,7 @@ end
 function ContentFragment:bindArticle(data)
   local views = self.views
   local author = data.author
-  views.reading_title.text = data.title
+  views.toolbar.title = data.title
   views.user_card_wrapper.visibility = View.VISIBLE
   views.user_card.visibility = author and View.VISIBLE or View.GONE
   if author then
