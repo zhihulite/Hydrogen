@@ -324,10 +324,11 @@ public class LuaActivity extends AppCompatActivity {
         mSetViewed = true;
     }
 
+    /** Fragment 的销毁回调会回到 Lua，须在关闭 Lua 状态之前走完。 */
     @Override
     protected void onDestroy() {
-        destroyLua();
         super.onDestroy();
+        destroyLua();
     }
 
     /** 按键事件转给脚本全局函数，脚本返回 true 表示已消费。 */
