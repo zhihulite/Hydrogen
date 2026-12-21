@@ -147,6 +147,17 @@ local function resolveArgs(headers, callback, fallbackKey)
   return fallbackKey and _G.Headers[fallbackKey], callback
 end
 
+--- 只给带实体内容的请求补 POST 身份；空 body 的写操作不带 content-type
+---@param data string|table|nil
+---@return table|nil headers
+local function mutationHeaders(data, headers, fallbackKey)
+  if headers then return headers end
+  if data ~= nil and data ~= "" then
+    return _G.Headers[fallbackKey]
+  end
+  return nil
+end
+
 --- 给 zhihu.com 的请求补 zse96 签名（skipZse96 为真时跳过）：
 --- 命中的请求其 URL 与 headers 会被签名结果整体替换，调用方传入的 headers 不生效；
 --- 未登录时 zse96.encrypt 会 error，捕获后提示登录并按 401 回调收尾
@@ -211,7 +222,8 @@ end)end
 function M.post(url, data, headers, callback)
   url = M.normalizeZhihuUrl(url, url)
   if isBlocked() then return false end
-  headers, callback = resolveArgs(headers, callback, Constants.RequestHeadKeys.POST)
+  headers, callback = resolveArgs(headers, callback)
+  headers = mutationHeaders(data, headers, Constants.RequestHeadKeys.POST)
 
   Http.post(url, data, headers, function(result)
     handleResponse(result, url, headers, callback, "post", data)
@@ -221,7 +233,8 @@ end
 function M.put(url, data, headers, callback)
   url = M.normalizeZhihuUrl(url, url)
   if isBlocked() then return false end
-  headers, callback = resolveArgs(headers, callback, Constants.RequestHeadKeys.POST)
+  headers, callback = resolveArgs(headers, callback)
+  headers = mutationHeaders(data, headers, Constants.RequestHeadKeys.POST)
 
   Http.put(url, data, headers, function(result)
     handleResponse(result, url, headers, callback, "put", data)

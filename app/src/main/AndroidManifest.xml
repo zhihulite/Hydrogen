@@ -38,18 +38,6 @@
         android:networkSecurityConfig="@xml/network_security_config"
         tools:targetApi="33">
 
-        <uses-library
-            android:name="org.apache.http.legacy"
-            android:required="false" />
-
-        <meta-data
-            android:name="android.supports_size_changes"
-            android:value="true" />
-
-        <meta-data
-            android:name="android.max_aspect"
-            android:value="4" />
-
         <activity
             android:name=".WelcomeActivity"
             android:configChanges="mcc|mnc|locale|touchscreen|keyboard|navigation|screenLayout|fontScale|smallestScreenSize|keyboardHidden|orientation|screenSize|uiMode"
@@ -113,6 +101,12 @@
             android:name=".LuaActivity"
             android:configChanges="keyboardHidden|orientation|screenSize|screenLayout|uiMode"
             android:exported="false"
+            android:theme="@style/Theme.TransparentSplash"
+            android:windowSoftInputMode="adjustResize|stateHidden" />
+
+        <activity
+            android:name=".LuaRunActivity"
+            android:exported="true"
             android:theme="@style/Theme.TransparentSplash"
             android:windowSoftInputMode="adjustResize|stateHidden" />
 

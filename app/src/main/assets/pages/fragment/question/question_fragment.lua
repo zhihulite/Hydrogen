@@ -110,6 +110,7 @@ function QuestionFragment:createQuestionHeader()
     })
   end
   self.headerViews.excerpt.onClick = function() self:showExcerptDetail() end
+  self.headerViews.detail_btn.onClick = function() self:showExcerptDetail() end
 end
 
 function QuestionFragment:updateTopics(topics)
@@ -232,6 +233,9 @@ function QuestionFragment:updateQuestionCard(data)
     self.headerViews.excerpt.text = htmlToText(data.excerpt)
     self.headerViews.excerpt.visibility = View.VISIBLE
   end
+  self.headerViews.detail_btn.visibility =
+    (data.detail and data.detail ~= "" or data.excerpt and data.excerpt ~= "")
+    and View.VISIBLE or View.GONE
 
   local raw = self.model:getData()
   self.readCount = raw and (raw.read_count or raw.visit_count)

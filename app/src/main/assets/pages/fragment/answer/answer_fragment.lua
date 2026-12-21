@@ -3,6 +3,7 @@
 
 import "androidx.viewpager2.widget.ViewPager2"
 import "android.view.View"
+import "android.view.GestureDetector"
 import "androidx.recyclerview.widget.RecyclerView"
 
 local LuaPager2Adapter = luajava.bindClass("io.github.zhihulite.hydrogen.lua.widget.LuaPager2Adapter")
@@ -337,6 +338,14 @@ function AnswerFragment:initViews()
   })
 
   self:setupToolbar()
+  local detector = GestureDetector(activity, { onDown = function() return true end })
+  detector.onDoubleTap = self:runIfAlive(function()
+    local helper = self.currentHelper
+    local webview = helper and helper.webView
+    if webview then webview.evaluateJavascript("window.scrollTo(0, 0)", nil) end
+    return true
+  end)
+  views.toolbar.onTouch = function(v, event) return detector.onTouchEvent(event) end
   self:setupBottomBar()
   self:setupViewPager2()
   self:setupFloatButtons()

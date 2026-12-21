@@ -14,6 +14,8 @@ M.zhihu_parser = require("helpers.zhihu_parser")
 M.zhihu_item = require("helpers.zhihu_item")
 M.luawebview_bridge = require("helpers.luawebview_bridge")
 M.bottom_dialog = require("helpers.bottom_dialog")
+M.blur = require("helpers.blur")
+M.chip_selector = require("helpers.chip_selector")
 M.material_dialog = require("helpers.material_dialog")
 M.screenshot = require("helpers.screenshot")
 

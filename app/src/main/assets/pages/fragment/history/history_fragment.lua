@@ -28,7 +28,6 @@ end
 function HistoryFragment:ctor()
   self.items = {}
   self.currentTab = "all"
-  self.tabs = nil
 end
 
 function HistoryFragment:onCreate(params) end
@@ -66,29 +65,28 @@ function HistoryFragment:initViews()
 end
 
 function HistoryFragment:initTabs()
-  self.tabs = {}
+  local chips = {}
+  local active
   for index, config in ipairs(tabConfig) do
     local chip = loadlayout({
-      Helpers.MaterialWidgets.Chip_Filter,
+      Helpers.MaterialWidgets.Chip_Suggestion,
       layout_width = "wrap",
       layout_height = "wrap",
       text = config.display,
-      checkable = true,
       textSize = AppTextStyle.labelLarge.size,
     }, {})
-    chip.checked = self.currentTab == config.id
-    self.tabs[index] = chip
-    chip.onClick = function()
-      for i, tab in ipairs(self.tabs) do tab.checked = i == index end
-      if self.currentTab == config.id then return end
-      self.currentTab = config.id
-      self:loadData()
-    end
+    chips[index] = chip
+    if self.currentTab == config.id then active = index end
     self.views.tab_layout.addView(chip)
     local params = chip.layoutParams
     params.marginEnd = AppSpacing.md
     chip.layoutParams = params
   end
+  Helpers.ChipSelector.bind(chips, active or 1, function(i, repeated)
+    if repeated then return end
+    self.currentTab = tabConfig[i].id
+    self:loadData()
+  end)
   self.views.tab_layout.setPaddingRelative(AppSpacing.lg, 0, AppSpacing.lg, 0)
 end
 
@@ -228,7 +226,6 @@ function HistoryFragment:onDestroy()
   self.dialog = nil
   self.adapter = nil
   self.items = nil
-  self.tabs = nil
 end
 
 return HistoryFragment

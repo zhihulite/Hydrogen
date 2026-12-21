@@ -175,27 +175,17 @@ function HomeFragment:bindFilterChips(views)
     local chip = views["filter_chip_" .. i]
     if not chip then return end
     chips[i] = chip
-    chip.onClick = function()
-      -- 点击会翻转自身的 checked，这里按单选重新落定
-      for j, other in ipairs(chips) do other.checked = j == i end
-      local tab = tabs.getTabAt(i - 1)
-      if tab then tab.select() end
-    end
   end
-
-  local function syncChecked(position)
-    for i, chip in ipairs(chips) do
-      chip.checked = i == position + 1
-    end
-  end
-
+  local sync = Helpers.ChipSelector.bind(chips, tabs.getSelectedTabPosition() + 1, function(i)
+    local tab = tabs.getTabAt(i - 1)
+    if tab then tab.select() end
+  end)
   local listener = luajava.createProxy(TabLayout.OnTabSelectedListener, {
-    onTabSelected = function(tab) syncChecked(tab.position) end,
+    onTabSelected = function(tab) sync(tab.position + 1) end,
     onTabUnselected = function() end,
     onTabReselected = function() end,
   })
   tabs.addOnTabSelectedListener(listener)
-  syncChecked(tabs.getSelectedTabPosition())
 end
 
 -- 多页模型初始化 Store 时，未指定的列表键指向当前选中的分区。

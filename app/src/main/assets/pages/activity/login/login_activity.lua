@@ -8,11 +8,19 @@ local WebViewHelper = require("components.views.web_view_helper")
 
 local LoginActivity = Extensions.Class(BaseActivity, {"login"})
 
+-- 只有 www.zhihu.com 根路径到一级路径的页面算登录跳转
+local function isWaitUrl(url)
+  if not url then return false end
+  local path = url:match("^https://www%.zhihu%.com/([^?#]*)")
+  if not path then return url:match("^https://www%.zhihu%.com[?#]") ~= nil end
+  if path:find("signin", 1, true) then return false end
+  return path == "" or path:find("^[%w_%-]+/?$") ~= nil
+end
+
 function LoginActivity:onCreate(params)
   self.url = (params and params.url) or "https://www.zhihu.com/signin"
   self.loggingIn = false
   self.waitingForSignIn = false
-  self.signInData = nil
 end
 
 function LoginActivity:initLayout()
@@ -45,9 +53,6 @@ function LoginActivity:initViews()
     shouldOverrideUrlLoading = function(view, url)
       if url and not url:find("^https?://") then
         view.stopLoading()
-        Helpers.BottomDialog.confirm("即将打开第三方应用，是否继续?", self:runIfAlive(function()
-          Helpers.UI.openUrl(url)
-        end))
         return true
       end
       if url:find("qq.com") then
@@ -56,7 +61,7 @@ function LoginActivity:initViews()
         view.loadUrl(url)
         return true
       end
-      if url and url:find("^https://www%.zhihu%.com/") and not url:find("/signin") then
+      if isWaitUrl(url) then
         self:waitSignIn()
         return false
       end
@@ -90,28 +95,18 @@ function LoginActivity:switchMode(isPC)
   self:openSignInPage()
 end
 
--- 登录页跳走后隐藏网页并提示“登录中”，登录票据早于跳转到达时在这里补处理
+-- 登录页跳走后隐藏网页并提示“登录中”
 function LoginActivity:waitSignIn()
   if self.loggingIn then return end
   self.waitingForSignIn = true
   self.views.status_title.text = "正在登录中"
   self.views.progress.visibility = View.VISIBLE
   self.views.webview.visibility = View.INVISIBLE
-
-  local data = self.signInData
-  if data then
-    self.signInData = nil
-    self:onSignIn(data)
-  end
 end
 
 function LoginActivity:onSignIn(data)
   if self.loggingIn then return end
-  if not self.waitingForSignIn then
-    -- 登录票据比页面跳转先到，等跳转后再处理
-    self.signInData = data
-    return
-  end
+  -- 默认登录页自身也注入 sign_in 监听，拿到票据即视为成功
   self.loggingIn = true
 
   Extensions.Account.saveSignInData(data)
@@ -144,7 +139,6 @@ end
 function LoginActivity:openSignInPage()
   self.loggingIn = false
   self.waitingForSignIn = false
-  self.signInData = nil
   self.views.status_title.text = "正在打开知乎登录页"
   self:showLoading(true)
   self.webViewHelper.webView.loadUrl(self.url)

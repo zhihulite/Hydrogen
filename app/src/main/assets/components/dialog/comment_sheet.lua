@@ -78,13 +78,9 @@ function M:setupEvents()
     return
   end
   local score, ts = views.sort_score, views.sort_ts
-  local function sync()
-    score.checked = self.currentOrder ~= "ts"
-    ts.checked = self.currentOrder == "ts"
-  end
-  score.onClick = function() self:changeSortOrder("score") sync() end
-  ts.onClick = function() self:changeSortOrder("ts") sync() end
-  sync()
+  Helpers.ChipSelector.bind({ score, ts }, self.currentOrder == "ts" and 2 or 1, function(i)
+    self:changeSortOrder(i == 2 and "ts" or "score")
+  end)
 end
 
 function M:openCommentEditor()
@@ -253,11 +249,14 @@ function M.show(options)
 
   -- 面板关闭时销毁 Model：destroy 沿类链上溯销毁 pageTool，飞行中的网络回调
   -- 才会被 runIfAlive 拦下，同时清空监听器与 Java 视图引用
+  local decorView = activity.getWindow().getDecorView()
   self.bottomSheet.onDismiss = function()
+    Helpers.Blur.blurOut(decorView)
     self:close()
     if options.onDismiss then options.onDismiss() end
   end
 
+  Helpers.Blur.blurIn(decorView)
   self.bottomSheet.show()
   Helpers.BottomDialog.expandFullScreen(self.bottomSheet)
 

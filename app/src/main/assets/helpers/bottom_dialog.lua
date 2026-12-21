@@ -181,6 +181,20 @@ function M.show(opts)
   local scrollContentItems = {
     { BottomSheetDragHandleView, layout_width = "match_parent", layout_height = "wrap_content" },
   }
+  if opts.icon then
+    table.insert(scrollContentItems, {
+      LinearLayoutCompat, orientation = "horizontal",
+      layout_width = "match_parent", layout_height = "wrap_content",
+      gravity = opts.centered and "center_horizontal" or "start",
+      {
+        Helpers.MaterialWidgets.IconButton_Tonal,
+        layout_width = "40dp", layout_height = "40dp",
+        layout_marginStart = "24dp", layout_marginTop = "8dp",
+        clickable = false,
+        icon = Helpers.Static.materialDrawable(opts.icon, 24, true),
+      },
+    })
+  end
   if opts.title then
     table.insert(scrollContentItems, {
       MaterialTextView, layout_width = "match_parent", layout_height = "wrap_content",
@@ -189,6 +203,7 @@ function M.show(opts)
       text = opts.title, textSize = AppTextStyle.titleLarge.size,
       textColor = colors.onSurface,
       typeface = AppTextStyle.titleLarge.font,
+      gravity = opts.centered and "center_horizontal" or "start",
     })
   end
   table.insert(scrollContentItems, {
@@ -249,7 +264,16 @@ function M.show(opts)
 
   local sheet = BottomSheetDialog(activity)
   sheet.contentView = root
-  if opts.onDismiss then sheet.onDismiss = opts.onDismiss end
+  local decorView = activity.getWindow().getDecorView()
+  if opts.onDismiss then
+    sheet.onDismiss = function()
+      Helpers.Blur.blurOut(decorView)
+      opts.onDismiss()
+    end
+   else
+    sheet.onDismiss = function() Helpers.Blur.blurOut(decorView) end
+  end
+  Helpers.Blur.blurIn(decorView)
   dialog = sheet.show()
   sheet.cancelable = opts.cancelable ~= false
 

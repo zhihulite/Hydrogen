@@ -2,70 +2,14 @@
 -- MaterialAlertDialogBuilder 封装：统一按钮、列表、自定义视图、背景模糊与状态（loading/success/error）
 
 import "android.view.View"
-import "android.os.Build"
-import "android.animation.ValueAnimator"
-import "android.graphics.Shader"
 import "androidx.appcompat.widget.LinearLayoutCompat"
 import "com.google.android.material.textview.MaterialTextView"
 import "com.google.android.material.dialog.MaterialAlertDialogBuilder"
 
+local MaterialR = luajava.bindClass("com.google.android.material.R$style")
+local Blur = require("helpers.blur")
+
 local M = {}
-
-local BLUR_RADIUS = 15
-local BLUR_DURATION = 200
-
--- RenderEffect 自 Android 12 起提供，低版本上不存在该类
-local RenderEffect = Build.VERSION.SDK_INT >= 31 and luajava.bindClass("android.graphics.RenderEffect") or nil
-
--- 已加模糊的窗口，每项 { view = decorView, count = 弹出中的对话框数, animator }
-local blurStates = {}
-
-local function findBlurState(decorView)
-  for i, state in ipairs(blurStates) do
-    if state.view == decorView then return state, i end
-  end
-end
-
---- 窗口内容高斯模糊渐入，该窗口已在模糊中时只累计计数
----@param decorView View|nil 要模糊的窗口 decorView，缺省为当前 activity
-function M.blurIn(decorView)
-  if not RenderEffect then return end
-  decorView = decorView or activity.getWindow().getDecorView()
-  -- 宿主 activity 已销毁的对话框不会再回调 dismiss，其窗口已不存在，记录直接丢弃
-  for i = #blurStates, 1, -1 do
-    if not blurStates[i].view.isAttachedToWindow then table.remove(blurStates, i) end
-  end
-  local state = findBlurState(decorView)
-  if state then
-    state.count = state.count + 1
-    return
-  end
-  local radii = luajava.newArray(float, 2)
-  radii[0] = 0
-  radii[1] = BLUR_RADIUS
-  local animator = ValueAnimator.ofFloat(radii)
-  animator.setDuration(BLUR_DURATION)
-  animator.addUpdateListener(luajava.createProxy(ValueAnimator.AnimatorUpdateListener, {
-    onAnimationUpdate = function(animation)
-      local radius = animation.animatedFraction * BLUR_RADIUS
-      decorView.setRenderEffect(RenderEffect.createBlurEffect(radius, radius, Shader.TileMode.CLAMP))
-    end,
-  }))
-  animator.start()
-  blurStates[#blurStates + 1] = { view = decorView, count = 1, animator = animator }
-end
-
---- 与 blurIn 成对调用，该窗口最后一个对话框关闭时移除模糊
----@param decorView View|nil 同 blurIn
-function M.blurOut(decorView)
-  local state, index = findBlurState(decorView or activity.getWindow().getDecorView())
-  if not state then return end
-  state.count = state.count - 1
-  if state.count > 0 then return end
-  table.remove(blurStates, index)
-  state.animator.cancel()
-  state.view.setRenderEffect(nil)
-end
 
 -- 按钮：回调收到 dialog，返回 false 时对话框保持打开
 local function addButtons(builder, opts, ref)
@@ -84,52 +28,6 @@ local function addButtons(builder, opts, ref)
   end
 end
 
--- 图标 + 标题 + 消息组合的自定义视图
-local function iconView(opts)
-  local views = {}
-  return loadlayout({
-    LinearLayoutCompat,
-    orientation = "vertical",
-    layout_width = "match_parent",
-    layout_height = "wrap_content",
-    paddingStart = "24dp", paddingEnd = "24dp",
-    paddingTop = "12dp", paddingBottom = "8dp",
-    {
-      LinearLayoutCompat,
-      orientation = "horizontal",
-      layout_width = "match_parent", layout_height = "wrap_content",
-      gravity = "center_vertical",
-      {
-        Helpers.MaterialWidgets.IconButton_Tonal,
-        id = "icon_view",
-        layout_width = "40dp", layout_height = "40dp",
-        clickable = false,
-        icon = Helpers.Static.materialDrawable(opts.icon, 24, true),
-      },
-      {
-        MaterialTextView,
-        id = "title_view",
-        layout_width = 0, layout_weight = 1, layout_height = "wrap_content",
-        layout_marginStart = "12dp",
-        text = opts.title or "",
-        textSize = AppTextStyle.titleMedium.size,
-        textColor = AppTextStyle.titleMedium.color,
-        typeface = AppTextStyle.titleMedium.font,
-      },
-    },
-    {
-      MaterialTextView,
-      id = "message_view",
-      layout_width = "match_parent", layout_height = "wrap_content",
-      layout_marginTop = "12dp",
-      text = opts.message or "",
-      textSize = AppTextStyle.bodyMedium.size,
-      textColor = AppTextStyle.bodyMedium.color,
-      typeface = AppTextStyle.bodyMedium.font,
-    },
-  }, views)
-end
-
 --- 显示 Material 对话框，弹出期间窗口内容加高斯模糊
 ---@param opts table title/message/icon/view/items/choice/choiceSelected/noButtons/cancelable/selectableMessage
 --- 及 positiveText/negativeText/neutralText、对应 on* 回调、onChoice(index, dialog)、onDismiss、onCancel
@@ -137,16 +35,17 @@ end
 ---@return table { dialog, dismiss }
 function M.show(opts)
   opts = opts or {}
-  local builder = MaterialAlertDialogBuilder(activity)
+  local builder = opts.centered
+  and MaterialAlertDialogBuilder(activity, MaterialR.ThemeOverlay_Material3Expressive_MaterialAlertDialog_Centered)
+  or MaterialAlertDialogBuilder(activity)
   local ref = {}
 
   if opts.icon then
-    builder.setView(iconView(opts))
-   else
-    if opts.title then builder.setTitle(opts.title) end
-    if opts.message then builder.setMessage(opts.message) end
-    if opts.view then builder.setView(opts.view) end
+    builder.setIcon(Helpers.Static.materialDrawable(opts.icon, 24, true))
   end
+  if opts.title then builder.setTitle(opts.title) end
+  if opts.message then builder.setMessage(opts.message) end
+  if opts.view then builder.setView(opts.view) end
 
   local items = opts.items
   if items then
@@ -170,17 +69,17 @@ function M.show(opts)
   -- dismiss 回调可能晚于 activity 切换，记下对话框宿主窗口
   local decorView = activity.getWindow().getDecorView()
   builder.setOnDismissListener({ onDismiss = function()
-    M.blurOut(decorView)
+    Blur.blurOut(decorView)
     if opts.onDismiss then opts.onDismiss() end
   end })
   if opts.onCancel then
     builder.setOnCancelListener({ onCancel = function() opts.onCancel() end })
   end
 
-  M.blurIn(decorView)
+  Blur.blurIn(decorView)
   local ok, dialog = pcall(function() return builder.show() end)
   if not ok then
-    M.blurOut(decorView)
+    Blur.blurOut(decorView)
     error(dialog)
   end
   ref.dialog = dialog

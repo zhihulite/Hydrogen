@@ -124,15 +124,15 @@ public final class Http {
             }
             conn.setRequestMethod(method);
             byte[] post = body != null ? formatBody(body) : null;
-            if (body instanceof Map<?, ?>) {
-                conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
-            }
-            if (post != null) {
+            if (post != null && post.length > 0) {
                 conn.setDoOutput(true);
+                if (!hasContentType(headers)) {
+                    conn.setRequestProperty("Content-Type", "application/x-www-form-urlencoded");
+                }
                 conn.setRequestProperty("Content-Length", String.valueOf(post.length));
             }
             conn.connect();
-            if (post != null) try (OutputStream os = conn.getOutputStream()) {
+            if (post != null && post.length > 0) try (OutputStream os = conn.getOutputStream()) {
                 os.write(post);
             }
             return readResponse(conn);
@@ -209,6 +209,15 @@ public final class Http {
             if (name.equalsIgnoreCase(e.getKey())) return e.getValue();
         }
         return null;
+    }
+
+    /** Lua 表体按表单编码；显式 Content-Type 优先于该默认值。 */
+    private static boolean hasContentType(Map<String, String> headers) {
+        if (headers == null) return false;
+        for (String key : headers.keySet()) {
+            if (key != null && key.equalsIgnoreCase("Content-Type")) return true;
+        }
+        return false;
     }
 
     private static byte[] formatBody(Object b) throws IOException {
