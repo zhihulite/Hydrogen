@@ -1,3 +1,3 @@
-版本 0.615：修复卡片标题中的 HTML 显示问题。
+版本 0.01：首个公开版本，基于 luajvm 1.0.0 与定制 Material 1.14.0 构建。
 
-说明：本应用的 Gradle versionCode 固定为 1，实际版本以 assets/core/app_info.lua 中的 0.615 为准。
+说明：版本名称与版本代码写在 app/build.gradle 中，当前为 0.01 / 1。

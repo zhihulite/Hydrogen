@@ -1,1 +1,0 @@
-Updated LuaJVM to 1.0.2 for more reliable Java calls, coroutine cleanup and Lua bytecode generation. Release builds now check that every Lua module compiles and use APK v2 and v3 signing for reproducible builds.
