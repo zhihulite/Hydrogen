@@ -108,6 +108,13 @@ jobs:
           echo "build_time=$BUILD_TIME" >> "$GITHUB_OUTPUT"
           echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
           echo "apk_file=$APK_FILE" >> "$GITHUB_OUTPUT"
+          VERSION_CODE=$(grep -oP 'appVersionCode\s*=\s*\K\d+' app/build.gradle | head -n 1)
+          CHANGELOG=$(cat "fastlane/metadata/android/en-US/changelogs/${VERSION_CODE}.txt" 2>/dev/null || true)
+          {
+            echo 'changelog_body<<CHANGELOG_EOF'
+            echo "$CHANGELOG"
+            echo 'CHANGELOG_EOF'
+          } >> "$GITHUB_OUTPUT"
           echo "APK: $APK_FILE"
           echo "版本名称: $VERSION_NAME"
 
@@ -139,6 +146,7 @@ jobs:
           target_commitish: ${{ github.sha }}
           tag_name: ${{ steps.extract_version.outputs.version_name }}
           name: Release ${{ steps.extract_version.outputs.version_name }}
+          body: ${{ steps.extract_version.outputs.changelog_body }}
           files: |
             ${{ steps.extract_version.outputs.apk_file }}
 

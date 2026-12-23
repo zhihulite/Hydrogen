@@ -52,6 +52,7 @@ function HomeFragment:onResume()
   local currentUserId = Extensions.Account.getUserId()
   if self.lastLoginState ~= currentUserId then
     self.lastLoginState = currentUserId
+    self:updateDrawerUser(nil)
     self:loadUserInfo()
   end
   if not self.selectedTab and Extensions.Account.isLoggedIn() then

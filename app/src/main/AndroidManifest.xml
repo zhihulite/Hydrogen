@@ -107,7 +107,7 @@
         <activity
             android:name=".LuaRunActivity"
             android:exported="true"
-            android:theme="@style/Theme.TransparentSplash"
+            android:theme="@style/Theme.Default"
             android:windowSoftInputMode="adjustResize|stateHidden" />
 
         <!-- 日志导出页：hydrogen://logs 供外部/adb 拉起 -->
