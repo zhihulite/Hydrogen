@@ -113,6 +113,7 @@ dependencies {
     implementation libs.glide
     annotationProcessor libs.glide.compiler
     implementation libs.photoview
+    implementation libs.okhttp
     implementation libs.webviewup.core
     implementation libs.zxing.embedded
     implementation libs.zxing.core
