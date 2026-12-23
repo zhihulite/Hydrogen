@@ -5,7 +5,7 @@ agp = "9.5.3"
 zxing-embedded = "4.3.0"
 zxing-core = "3.5.4"
 # 由 JitPack 按 zhihulite/luajvm 的标签构建。
-luajvm = "v1.0.0"
+luajvm = "v1.1.0"
 material = "1.14.0"
 hiddenapibypass = "6.2"
 dexmaker = "2.28.6"
