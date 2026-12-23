@@ -3,8 +3,8 @@ plugins {
 }
 
 // 版本号在此手写，构建时不读取任何文件
-def appVersionCode = 2
-def appVersionName = "0.02"
+def appVersionCode = 3
+def appVersionName = "0.03"
 
 // 为所有 Java 编译任务启用废弃 API 检测，编译时会在控制台输出使用了废弃 API 的具体位置
 tasks.withType(JavaCompile).configureEach {
@@ -29,6 +29,11 @@ if (hasReleaseSigning && (!releaseStore.isAbsolute() || !releaseStore.isFile() |
 android {
     namespace = 'io.github.zhihulite.hydrogen'
     compileSdk 37
+
+    dependenciesInfo {
+        includeInApk = false
+        includeInBundle = false
+    }
 
     defaultConfig {
         applicationId "io.github.zhihulite.hydrogen"
